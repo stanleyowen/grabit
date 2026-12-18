@@ -23,7 +23,7 @@ export default function VideoResult({ info, onDownload, onSave, onOpenPlaylist, 
     <article className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
       <div className="grid gap-0 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="md:p-6 md:pr-0">
-          <Thumbnail src={info.thumbnail} fallback={info.thumbnailFallback} duration={info.duration} eager className="aspect-video md:rounded-xl" />
+          <Thumbnail src={info.thumbnail} fallback={info.thumbnailFallback} duration={info.duration} loading={Boolean(info.preview)} eager className="aspect-video md:rounded-xl" />
         </div>
 
         <div className="flex flex-col gap-5 p-5 sm:p-6">

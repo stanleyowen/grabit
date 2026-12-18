@@ -56,6 +56,8 @@ export const config = Object.freeze({
   // When set (e.g. "/_protected/"), nginx serves files via X-Accel-Redirect.
   xAccelPrefix: env.X_ACCEL_PREFIX || "",
 
+  ffmpegBin: env.FFMPEG_PATH || "ffmpeg",
+
   ytdlp: {
     bin: env.YTDLP_PATH || "",
     cookiesFile: env.YTDLP_COOKIES_FILE || "",
@@ -89,6 +91,14 @@ export const config = Object.freeze({
     playlistLimit: int("PLAYLIST_LIMIT", 200, { min: 1, max: 5000 }),
   },
 
+  // Frame grabs for media without a thumbnail (see services/preview.js).
+  previews: {
+    enabled: bool("ENABLE_PREVIEWS", true),
+    concurrency: int("PREVIEW_CONCURRENCY", 2, { min: 1, max: 16 }),
+    maxQueue: 20,
+    timeoutMs: 40_000,
+  },
+
   jobs: {
     concurrency: int("MAX_CONCURRENT_DOWNLOADS", Math.max(2, Math.min(cpus, 8)), { min: 1, max: 64 }),
     maxQueue: int("MAX_DOWNLOAD_QUEUE_SIZE", 500, { min: 0 }),
@@ -102,6 +112,7 @@ export const config = Object.freeze({
 
   rateLimits: {
     info: { capacity: int("RL_INFO_PER_MIN", 30, { min: 1 }), windowMs: MINUTE },
+    preview: { capacity: int("RL_PREVIEW_PER_MIN", 15, { min: 1 }), windowMs: MINUTE },
     create: { capacity: int("RL_JOBS_PER_MIN", 60, { min: 1 }), windowMs: MINUTE },
     status: { capacity: int("RL_STATUS_PER_MIN", 600, { min: 1 }), windowMs: MINUTE },
     file: { capacity: int("RL_FILES_PER_MIN", 60, { min: 1 }), windowMs: MINUTE },

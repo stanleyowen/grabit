@@ -44,6 +44,13 @@ if (has("-J")) {
     console.log(JSON.stringify({ id: "argcheck", title: JSON.stringify({ headers, impersonate: has("--impersonate") ? val("--impersonate") : null }), formats: [] }));
     process.exit(0);
   }
+  if (url.includes("stream")) {
+    console.log(JSON.stringify({
+      id: "stream", title: "video", duration: 600, is_live: url.includes("live"),
+      formats: [{ format_id: "0", ext: "mp4", protocol: "m3u8_native", url: "https://cdn.example/v.m3u8" }],
+    }));
+    process.exit(0);
+  }
   if (url.includes("playlist")) {
     console.log(JSON.stringify({
       _type: "playlist", id: "PL1", title: "Fake list", playlist_count: 2,
@@ -69,6 +76,16 @@ if (has("-J")) {
 
 // Download mode
 const dir = val("-P");
+if (val("-o") === "source.bin") {
+  // Preview: keeps "downloading" until the server has enough and stops us.
+  const part = path.join(dir, "source.bin.part");
+  const resumed = fs.existsSync(path.join(dir, "source.bin.ytdl"));
+  const broken = url.includes("nopreview") || (url.includes("fmp4") && resumed);
+  fs.appendFileSync(part, `${broken ? "undecodable" : ""} ${resumed ? "from-middle" : "from-start"} `);
+  fs.appendFileSync(part, Buffer.alloc(400 * 1024));
+  setInterval(() => console.log("PROG"), 20);
+  await new Promise(() => {});
+}
 const delay = url.includes("slow") ? 400 : 20;
 const out = path.join(dir, "Me at the zoo.mp4");
 const total = 1000;

@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
 import { AppError, fromYtDlpError, isTransient } from "../lib/errors.js";
+import { SAFE_DEMUXERS } from "../lib/ffmpeg.js";
 import { log } from "../lib/logger.js";
 import { runYtDlp } from "../lib/ytdlp.js";
 import { resolveTarget } from "./info.js";
@@ -283,7 +284,6 @@ async function run(task) {
 // Only formats yt-dlp downloads itself: RTMP/RTSP/MMS would hand a URL from
 // an untrusted page straight to an external program.
 const SAFE = "[protocol!*=rtmp][protocol!*=rtsp][protocol!*=mms]";
-const SAFE_DEMUXERS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mp3,aac,ogg,flac,wav,mpegts,flv,avi,asf";
 
 function downloadArgs(task, dir) {
   const args = [

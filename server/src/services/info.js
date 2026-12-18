@@ -93,6 +93,17 @@ function pickHeroThumbnails(info) {
   return [primary, primary !== safe ? safe : null];
 }
 
+/**
+ * How services/preview.js can make an image when the source has no thumbnail:
+ * "stream" (HLS), "file" (progressive HTTP) or null.
+ */
+function previewKind(info, videoFormats) {
+  if (!config.previews.enabled || info.is_live) return null;
+  const protocols = videoFormats.map((f) => String(f.protocol || ""));
+  if (protocols.some((p) => p.startsWith("m3u8"))) return "stream";
+  return protocols.some((p) => /^https?$/.test(p)) ? "file" : null;
+}
+
 const LABELS = { 4320: "8K", 2160: "4K", 1440: "1440p", 1080: "1080p", 720: "720p" };
 
 function toVideo(info, target) {
@@ -164,6 +175,7 @@ function toVideo(info, target) {
     uploadDate: typeof info.upload_date === "string" ? info.upload_date : null,
     thumbnail,
     thumbnailFallback,
+    preview: thumbnail || target.kind === "video" ? null : previewKind(info, formats.filter(hasVideo)),
     isLive: Boolean(info.is_live),
     formats: options,
   };

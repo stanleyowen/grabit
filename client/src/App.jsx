@@ -20,12 +20,22 @@ const FEATURES = [
 export default function App() {
   const [theme, setTheme] = useTheme();
   const downloads = useDownloads();
+  const { setThumbnail } = downloads;
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const lastLookup = useRef([]);
   const abortRef = useRef(null);
+
+  // No thumbnail at the source: the server makes one, which takes a few
+  // seconds, so it fills in later. It's optional, so failures stay silent.
+  const loadPreview = async (url, referer, result, signal) => {
+    const image = await api.preview(url, referer, signal).then((r) => r.image, () => null);
+    if (image) setThumbnail(result, image);
+    if (signal.aborted) return;
+    setInfo((current) => (current === result ? { ...result, thumbnail: image, preview: null } : current));
+  };
 
   const lookup = useCallback(async (url, referer) => {
     abortRef.current?.abort();
@@ -37,7 +47,9 @@ export default function App() {
     setNotice(null);
     setInfo(null);
     try {
-      setInfo(await api.info(url, referer, ctrl.signal));
+      const result = await api.info(url, referer, ctrl.signal);
+      setInfo(result);
+      if (result.preview) loadPreview(url, referer, result, ctrl.signal);
     } catch (err) {
       if (!ctrl.signal.aborted) setError({ code: err.code, message: err.message, retryable: err.retryable || err.status >= 500 });
     } finally {

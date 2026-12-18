@@ -3,10 +3,12 @@ import { config } from "../config.js";
 import { AppError } from "../lib/errors.js";
 import { RateLimiter } from "../lib/rateLimit.js";
 import { getInfo, infoStats } from "../services/info.js";
+import { getPreview } from "../services/preview.js";
 import { cancelJob, createJob, getFile, getStatus, isTicketId, jobStats } from "../services/jobs.js";
 
 export const limiters = {
   info: new RateLimiter(config.rateLimits.info),
+  preview: new RateLimiter(config.rateLimits.preview),
   create: new RateLimiter(config.rateLimits.create),
   status: new RateLimiter(config.rateLimits.status),
   file: new RateLimiter(config.rateLimits.file),
@@ -28,6 +30,12 @@ api.get("/health", (_req, res) => {
 
 api.post("/info", limiters.info.middleware(), async (req, res) => {
   res.json(await getInfo(req.body?.url, req.body?.referer));
+});
+
+// Slower than /info (it downloads a piece of the video), so clients ask for it
+// separately, and only when info.preview is set.
+api.post("/preview", limiters.preview.middleware(), async (req, res) => {
+  res.json({ image: await getPreview(req.body?.url, req.body?.referer) });
 });
 
 api.post("/jobs", limiters.create.middleware(), async (req, res) => {

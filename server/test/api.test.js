@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fake = path.join(here, "fixtures", "fake-ytdlp.mjs");
 fs.chmodSync(fake, 0o755);
+const fakeFfmpeg = path.join(here, "fixtures", "fake-ffmpeg.mjs");
+fs.chmodSync(fakeFfmpeg, 0o755);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ytdl-test-"));
 // Mirror production (~/.local/share/...): a dot-directory in the path must not
 // stop files from being served.
@@ -15,6 +17,7 @@ const downloads = path.join(tmp, ".local", "share", "downloads");
 
 Object.assign(process.env, {
   YTDLP_PATH: fake,
+  FFMPEG_PATH: fakeFfmpeg,
   DOWNLOADS_DIR: downloads,
   MAX_CONCURRENT_DOWNLOADS: "1",
   MAX_ACTIVE_JOBS_PER_CLIENT: "3",
@@ -175,6 +178,28 @@ test("hotlink-protected media downloads only with its source page", async () => 
   const b = await (await post("/api/jobs", { url, quality: "best", referer: "https://site.example/page" })).json();
   assert.equal((await waitFor(a.id, "error")).error.code, "forbidden");
   await waitFor(b.id, "ready");
+});
+
+test("preview grabs a frame from inside a stream and cleans up", async () => {
+  const decode = (image) => Buffer.from(image.replace("data:image/jpeg;base64,", ""), "base64").toString("latin1").slice(2);
+  const preview = async (name) => {
+    const res = await post("/api/preview", { url: `https://93.184.215.14/${name}.m3u8`, referer: "https://site.example" });
+    return { status: res.status, body: await res.json() };
+  };
+  const before = fs.readdirSync(downloads).length;
+
+  assert.equal((await (await post("/api/info", { url: "https://93.184.215.14/stream.m3u8" })).json()).preview, "stream");
+  assert.equal(decode((await preview("stream")).body.image), "middle locked=true");
+  assert.equal(decode((await preview("stream-fmp4")).body.image), "start locked=true", "falls back to the start");
+
+  for (const name of ["stream-nopreview", "stream-live"]) {
+    const none = await preview(name);
+    assert.equal(none.status, 404);
+    assert.equal(none.body.error.code, "no_preview");
+  }
+  assert.equal((await post("/api/preview", { url: VIDEO })).status, 404, "has a real thumbnail");
+  assert.equal((await post("/api/preview", { url: "http://127.0.0.1/a.m3u8" })).status, 400);
+  assert.equal(fs.readdirSync(downloads).length, before, "no leftovers");
 });
 
 test("cancel kills a queued/running job", async () => {
