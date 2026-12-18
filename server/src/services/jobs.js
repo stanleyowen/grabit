@@ -10,7 +10,7 @@ import { resolveTarget } from "./info.js";
 /*
  * Model
  * -----
- * Task   = one actual yt-dlp download for a (url, quality) pair. Shared by
+ * Task   = one actual yt-dlp download for a (url, referer, quality). Shared by
  *          everyone who asks for the same thing while it's queued, running,
  *          or cached on disk — 50 people downloading the same video costs one
  *          download.
@@ -53,11 +53,11 @@ export function jobStats() {
 // ---------------------------------------------------------------------------
 // Public API
 
-export async function createJob({ url: rawUrl, quality: rawQuality, client }) {
+export async function createJob({ url: rawUrl, referer: rawReferer, quality: rawQuality, client }) {
   if (shuttingDown) throw new AppError(503, "shutting_down", "The server is restarting. Try again shortly.", { retryAfter: 15 });
 
   const quality = normalizeQuality(rawQuality);
-  const target = await resolveTarget(rawUrl);
+  const target = await resolveTarget(rawUrl, rawReferer);
   if (target.kind === "playlist") {
     throw new AppError(400, "playlist", "Pick individual videos from the playlist to download.");
   }
@@ -67,7 +67,7 @@ export async function createJob({ url: rawUrl, quality: rawQuality, client }) {
     throw new AppError(429, "too_many_jobs", `You can have ${config.jobs.maxActivePerClient} downloads in progress at once.`, { retryAfter: 5 });
   }
 
-  const key = `${quality}|${target.url}`;
+  const key = `${quality}|${target.key}`;
   let task = tasks.get(key);
   const reusable = task && (task.status === "queued" || task.status === "running" || task.status === "ready");
 
@@ -75,7 +75,7 @@ export async function createJob({ url: rawUrl, quality: rawQuality, client }) {
     if (pending.length >= config.jobs.maxQueue) {
       throw new AppError(503, "busy", "The download queue is full. Try again in a few minutes.", { retryAfter: 60 });
     }
-    task = newTask(key, target.url, quality);
+    task = newTask(key, target, quality);
     tasks.set(key, task);
     pending.push(task);
   } else if (task.status === "ready") {
@@ -118,11 +118,12 @@ export function getFile(id) {
 // ---------------------------------------------------------------------------
 // Internals
 
-function newTask(key, url, quality) {
+function newTask(key, { url, referer }, quality) {
   return {
     id: randomUUID(),
     key,
     url,
+    referer,
     quality,
     status: "queued",
     progress: { percent: 0, phase: "queued", speed: null, eta: null },
@@ -247,6 +248,7 @@ async function run(task) {
       await runYtDlp(downloadArgs(task, dir), {
         timeoutMs: config.jobs.timeoutMs,
         signal: task.controller.signal,
+        referer: task.referer,
         onLine: (line) => {
           if (line.startsWith("PROG ")) updateProgress(task, line);
           else if (line.startsWith("FILE ")) finalPath = line.slice(5);

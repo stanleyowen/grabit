@@ -16,6 +16,8 @@ const PATTERNS = [
   // Egress proxy denials (see lib/egressProxy.js DENY_REASON): checked first.
   [/Egress Blocked By DNS Filter/i, 403, "dns_blocked", "Part of this site is blocked by the server's DNS filter."],
   [/Egress Blocked (Private Address|Port)/i, 403, "egress_blocked", "This link tries to reach a private or disallowed address."],
+  // With browser impersonation, curl drops the proxy's reason phrase for HTTPS.
+  [/CONNECT tunnel failed, response 403/i, 403, "egress_blocked", "This link tries to reach a blocked address."],
   [/max-filesize|larger than max-filesize/i, 413, "too_large", "This file is larger than the server allows."],
   [/Unsupported URL|no suitable extractor/i, 400, "unsupported", "This link isn't supported."],
   [/Private video|members-only|This video is private/i, 403, "private", "This video is private or members-only."],

@@ -27,11 +27,16 @@ api.get("/health", (_req, res) => {
 });
 
 api.post("/info", limiters.info.middleware(), async (req, res) => {
-  res.json(await getInfo(req.body?.url));
+  res.json(await getInfo(req.body?.url, req.body?.referer));
 });
 
 api.post("/jobs", limiters.create.middleware(), async (req, res) => {
-  const job = await createJob({ url: req.body?.url, quality: req.body?.quality, client: req.clientIp ?? req.ip });
+  const job = await createJob({
+    url: req.body?.url,
+    referer: req.body?.referer,
+    quality: req.body?.quality,
+    client: req.clientIp ?? req.ip,
+  });
   res.status(201).json(job);
 });
 

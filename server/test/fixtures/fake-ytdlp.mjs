@@ -12,6 +12,15 @@ if (has("--version")) {
   console.log("2099.01.01-fake");
   process.exit(0);
 }
+if (has("--list-impersonate-targets")) {
+  console.log("Client          OS           Source\n--------------------------------------\nChrome-136      Macos-15     curl_cffi");
+  process.exit(0);
+}
+// Hotlink-protected media: refuses requests that don't name the source site.
+if (url.includes("hotlink") && !args.includes("Referer:https://site.example/")) {
+  console.error("ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden");
+  process.exit(1);
+}
 if (url.includes("unavailable")) {
   console.error("ERROR: [youtube] xxxxxxxxxxx: Video unavailable. /home/secret/path");
   process.exit(1);
@@ -27,6 +36,12 @@ if (has("-J")) {
       // Direct-link style: no height, no codec info.
       formats: [{ format_id: "0", ext: "mp4", url: "https://cdn.example/v.mp4", filesize: 5000 }],
     }));
+    process.exit(0);
+  }
+  if (url.includes("argcheck")) {
+    // Reports the source-site options the server passed.
+    const headers = args.filter((_, i) => args[i - 1] === "--add-header");
+    console.log(JSON.stringify({ id: "argcheck", title: JSON.stringify({ headers, impersonate: has("--impersonate") ? val("--impersonate") : null }), formats: [] }));
     process.exit(0);
   }
   if (url.includes("playlist")) {

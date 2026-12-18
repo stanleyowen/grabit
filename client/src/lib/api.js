@@ -69,8 +69,8 @@ async function request(path, { method = "GET", body, timeout = 15_000, signal } 
 }
 
 export const api = {
-  info: (url, signal) => request("/info", { method: "POST", body: { url }, timeout: 90_000, signal }),
-  createJob: (url, quality) => request("/jobs", { method: "POST", body: { url, quality } }),
+  info: (url, referer, signal) => request("/info", { method: "POST", body: { url, referer }, timeout: 90_000, signal }),
+  createJob: (url, quality, referer) => request("/jobs", { method: "POST", body: { url, quality, referer } }),
   statuses: (ids) => request(`/jobs?ids=${ids.map(encodeURIComponent).join(",")}`),
   cancel: (id) => request(`/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   fileUrl: (id) => `${DOWNLOAD_BASE}/jobs/${encodeURIComponent(id)}/file`,

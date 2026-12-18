@@ -1,4 +1,4 @@
-import { spawn, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -57,7 +57,35 @@ function childEnv() {
   return env;
 }
 
-function baseArgs() {
+// Browser impersonation needs curl_cffi, which the standalone yt-dlp binaries
+// bundle but pip installs may lack; yt-dlp exits with an error if it's asked
+// for and missing. Checked once, on first use; a failed check is retried.
+let impersonation = null;
+function canImpersonate() {
+  impersonation ??= new Promise((resolve) => {
+    execFile(YTDLP_BIN, ["--ignore-config", "--list-impersonate-targets"], { env: childEnv(), timeout: 20_000 }, (error, stdout) => {
+      if (error) impersonation = null;
+      const ok = !error && /^Chrome\b.*\bcurl_cffi\s*$/m.test(stdout);
+      if (!ok) log.warn("browser impersonation unavailable", { error: error?.message });
+      resolve(ok);
+    });
+  });
+  return impersonation;
+}
+
+/**
+ * Args for media that only loads from its own site's player. `referer` must
+ * come from normalizeReferer(); callers never pass raw headers or flags.
+ */
+async function refererArgs(referer) {
+  if (!referer) return [];
+  const args = ["--add-header", `Referer:${referer}/`, "--add-header", `Origin:${referer}`];
+  // Impersonation also sets the matching User-Agent.
+  if (await canImpersonate()) args.push("--impersonate", "chrome");
+  return args;
+}
+
+function baseArgs({ impersonating = false } = {}) {
   const args = [
     "--ignore-config", // never let a stray config file add options like --exec
     "--no-color",
@@ -71,7 +99,8 @@ function baseArgs() {
     "--fragment-retries", "3",
   ];
   if (config.ytdlp.jsRuntime) args.push("--js-runtimes", config.ytdlp.jsRuntime);
-  if (config.ytdlp.userAgent) args.push("--user-agent", config.ytdlp.userAgent);
+  // A custom User-Agent would contradict the impersonated TLS fingerprint.
+  if (config.ytdlp.userAgent && !impersonating) args.push("--user-agent", config.ytdlp.userAgent);
   return args;
 }
 
@@ -95,12 +124,14 @@ async function prepareCookies() {
  * opts.onLine(line)  - called for each stdout line when not capturing
  * opts.maxStdout     - kill & fail if stdout exceeds this many bytes
  * opts.signal        - AbortSignal to cancel
+ * opts.referer       - source-site origin from normalizeReferer(), or null
  */
-export async function runYtDlp(args, { timeoutMs, captureStdout = false, maxStdout = 32 * 1024 * 1024, onLine, signal } = {}) {
+export async function runYtDlp(args, { timeoutMs, captureStdout = false, maxStdout = 32 * 1024 * 1024, onLine, signal, referer = null } = {}) {
+  const site = await refererArgs(referer);
   const cookies = await prepareCookies();
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn(YTDLP_BIN, [...baseArgs(), ...cookies.args, ...args], {
+      const child = spawn(YTDLP_BIN, [...baseArgs({ impersonating: site.includes("--impersonate") }), ...site, ...cookies.args, ...args], {
         stdio: ["ignore", "pipe", "pipe"],
         detached: true, // own process group so we can kill ffmpeg too
         env: childEnv(),
