@@ -98,7 +98,9 @@ export function useDownloads() {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      // Generated previews are inline images; they'd overflow the storage quota.
+      const stored = items.map((i) => (i.thumbnail?.startsWith("data:") ? { ...i, thumbnail: null } : i));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {}
   }, [items]);
 
@@ -285,6 +287,18 @@ export function useDownloads() {
     [dispatch],
   );
 
+  // For a preview image that arrives after the item was added.
+  const setThumbnail = useCallback(
+    ({ url, referer }, thumbnail) => {
+      for (const i of ref.current) {
+        if (i.url === url && (i.referer || null) === (referer || null) && !i.thumbnail) {
+          dispatch({ type: "patch", key: i.key, fields: { thumbnail } });
+        }
+      }
+    },
+    [dispatch],
+  );
+
   const cancelAll = useCallback(() => {
     for (const i of ref.current) if (i.status === "pending" || ACTIVE.has(i.status)) cancel(i.key);
   }, [cancel]);
@@ -297,5 +311,5 @@ export function useDownloads() {
     return m;
   }, [items]);
 
-  return { items, byUrl, add, cancel, cancelAll, remove, retry, save, clearFinished, autoSave, setAutoSave };
+  return { items, byUrl, add, cancel, cancelAll, remove, retry, save, setThumbnail, clearFinished, autoSave, setAutoSave };
 }

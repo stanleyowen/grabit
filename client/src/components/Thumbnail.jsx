@@ -2,7 +2,7 @@ import { Film } from "lucide-react";
 import { useState } from "react";
 import { formatDuration } from "../lib/format";
 
-export default function Thumbnail({ src, fallback, duration, className = "", eager = false }) {
+export default function Thumbnail({ src, fallback, duration, className = "", eager = false, loading = false }) {
   // Try src, then fallback (e.g. HD image that may not exist -> sized one that does).
   const sources = [src, fallback].filter(Boolean);
   const [attempt, setAttempt] = useState(0);
@@ -28,7 +28,7 @@ export default function Thumbnail({ src, fallback, duration, className = "", eag
           className="size-full object-cover"
         />
       ) : (
-        <div className="grid size-full place-items-center text-muted">
+        <div className={`grid size-full place-items-center text-muted ${loading ? "animate-pulse" : ""}`}>
           <Film className="size-5" aria-hidden="true" />
         </div>
       )}
