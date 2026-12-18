@@ -61,32 +61,55 @@ function hostAllowed(host, allowedHosts) {
   return allowedHosts.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
+/** Parse an http(s) URL with a public-looking host and a default port, or return null. */
+function parsePublicUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const input = raw.trim();
+  if (!input || input.length > MAX_URL_LENGTH) return null;
+
+  let u;
+  try {
+    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
+  } catch {
+    return null;
+  }
+
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password) return null;
+  if (u.port && u.port !== "80" && u.port !== "443") return null;
+
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || /\.(local|localhost|internal|lan|home|corp|intranet)$/.test(host)) return null;
+  const bareHost = host.replace(/^\[|\]$/g, "");
+  if (net.isIP(bareHost) && isPrivateAddress(bareHost)) return null;
+  return { u, host };
+}
+
+/**
+ * Optional "source page" for hotlink-protected media. Returns its origin
+ * ("https://example.com") or null when not given.
+ *
+ * Only the origin is kept: it's what browsers send cross-site by default, it
+ * can't carry a path, query token or CR/LF into a header, and it keeps task
+ * sharing effective. The server never fetches this URL.
+ */
+export function normalizeReferer(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const parsed = parsePublicUrl(raw);
+  if (!parsed) throw new AppError(400, "invalid_referer", "Enter a valid http(s) link for the source page.");
+  parsed.u.hostname = parsed.host;
+  return parsed.u.origin;
+}
+
 /**
  * Parse and normalise a user-supplied URL.
  * Returns { url, kind: "video" | "playlist" | "unknown", playlistUrl? }.
  * Throws AppError(400) for anything unsafe or malformed.
  */
 export function normalizeUrl(raw, { allowedHosts = [] } = {}) {
-  const invalid = () => new AppError(400, "invalid_url", "Enter a valid http(s) link.");
-  if (typeof raw !== "string") throw invalid();
-  const input = raw.trim();
-  if (!input || input.length > MAX_URL_LENGTH) throw invalid();
-
-  let u;
-  try {
-    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
-  } catch {
-    throw invalid();
-  }
-
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw invalid();
-  if (u.username || u.password) throw invalid();
-  if (u.port && u.port !== "80" && u.port !== "443") throw invalid();
-
-  const host = u.hostname.toLowerCase().replace(/\.$/, "");
-  if (!host.includes(".") || /\.(local|localhost|internal|lan|home|corp|intranet)$/.test(host)) throw invalid();
-  const bareHost = host.replace(/^\[|\]$/g, "");
-  if (net.isIP(bareHost) && isPrivateAddress(bareHost)) throw invalid();
+  const parsed = parsePublicUrl(raw);
+  if (!parsed) throw new AppError(400, "invalid_url", "Enter a valid http(s) link.");
+  const { u, host } = parsed;
 
   if (YT_HOSTS.has(host)) {
     const yt = normalizeYouTube(u, host);

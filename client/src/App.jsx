@@ -24,22 +24,22 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const lastUrl = useRef("");
+  const lastLookup = useRef([]);
   const abortRef = useRef(null);
 
-  const lookup = useCallback(async (url) => {
+  const lookup = useCallback(async (url, referer) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    lastUrl.current = url;
+    lastLookup.current = [url, referer];
     setLoading(true);
     setError(null);
     setNotice(null);
     setInfo(null);
     try {
-      setInfo(await api.info(url, ctrl.signal));
+      setInfo(await api.info(url, referer, ctrl.signal));
     } catch (err) {
-      if (!ctrl.signal.aborted) setError({ message: err.message, retryable: err.retryable || err.status >= 500 });
+      if (!ctrl.signal.aborted) setError({ code: err.code, message: err.message, retryable: err.retryable || err.status >= 500 });
     } finally {
       if (abortRef.current === ctrl) setLoading(false);
     }
@@ -73,7 +73,7 @@ export default function App() {
             </div>
           )}
 
-          <UrlForm onSubmit={lookup} onCancel={cancelLookup} loading={loading} />
+          <UrlForm onSubmit={lookup} onCancel={cancelLookup} loading={loading} refused={error?.code === "forbidden"} />
 
           <div className="mt-4 space-y-3 empty:hidden">
             {error && (
@@ -81,7 +81,7 @@ export default function App() {
                 onDismiss={() => setError(null)}
                 action={
                   error.retryable && (
-                    <button type="button" onClick={() => lookup(lastUrl.current)} className="font-semibold underline-offset-2 hover:underline">
+                    <button type="button" onClick={() => lookup(...lastLookup.current)} className="font-semibold underline-offset-2 hover:underline">
                       Retry
                     </button>
                   )

@@ -50,7 +50,7 @@ export default function PlaylistResult({ playlist, onDownload, byUrl }) {
     onDownload(
       available
         .filter((e) => selected.has(e.id))
-        .map((e) => ({ url: e.url, title: e.title, thumbnail: e.thumbnail, quality })),
+        .map((e) => ({ url: e.url, referer: playlist.referer, title: e.title, thumbnail: e.thumbnail, quality })),
     );
 
   return (

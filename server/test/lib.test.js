@@ -5,7 +5,7 @@ import { RateLimiter } from "../src/lib/rateLimit.js";
 import { Semaphore } from "../src/lib/semaphore.js";
 import { TtlCache } from "../src/lib/ttlCache.js";
 import { classifyAddresses } from "../src/lib/resolver.js";
-import { isPrivateAddress, normalizeUrl } from "../src/lib/url.js";
+import { isPrivateAddress, normalizeReferer, normalizeUrl } from "../src/lib/url.js";
 
 test("normalizeUrl canonicalises YouTube links", () => {
   const id = "jNQXAC9IVRw";
@@ -42,6 +42,20 @@ test("normalizeUrl enforces the host allow-list", () => {
   assert.throws(() => normalizeUrl("https://vimeo.com/123", { allowedHosts: ["youtube.com"] }), { code: "unsupported" });
   assert.equal(normalizeUrl("https://player.vimeo.com/1", { allowedHosts: ["vimeo.com"] }).kind, "unknown");
   assert.equal(normalizeUrl("https://youtu.be/jNQXAC9IVRw", { allowedHosts: ["youtube.com"] }).kind, "video");
+});
+
+test("normalizeReferer keeps only a safe origin", () => {
+  for (const none of [undefined, null, ""]) assert.equal(normalizeReferer(none), null);
+  assert.equal(normalizeReferer("https://Site.example/watch/1?token=secret#x"), "https://site.example");
+  assert.equal(normalizeReferer(" site.example "), "https://site.example");
+  assert.equal(normalizeReferer("https://site.example/\r\nCookie: a=b"), "https://site.example");
+  for (const bad of [
+    "   ", 42, {}, ["https://site.example"], "file:///etc/passwd", "javascript:alert(1)", "http://localhost/",
+    "http://127.0.0.1/", "http://169.254.169.254/", "https://user:pass@site.example/", "https://site.example:8080/",
+    "--exec=id", "x\r\nCookie: a=b", "https://site.example\r\n Cookie: a=b", `https://site.example/${"a".repeat(3000)}`,
+  ]) {
+    assert.throws(() => normalizeReferer(bad), { status: 400, code: "invalid_referer" }, String(bad));
+  }
 });
 
 test("isPrivateAddress", () => {

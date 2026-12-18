@@ -143,6 +143,40 @@ test("yt-dlp runs behind the egress proxy with the generic extractor enabled", a
   await fetch(`${base}/api/jobs/${(await job.json()).id}`, { method: "DELETE" });
 });
 
+test("source page becomes fixed Referer/Origin headers, origin only", async () => {
+  const url = "https://93.184.215.14/argcheck.m3u8";
+  const info = async (referer, extra) => (await post("/api/info", { url, referer, ...extra })).json();
+
+  const withReferer = await info("https://site.example/watch/1?token=secret", { headers: { Cookie: "a=b" }, args: ["--exec", "id"] });
+  assert.equal(withReferer.referer, "https://site.example");
+  assert.deepEqual(JSON.parse(withReferer.title), {
+    headers: ["Referer:https://site.example/", "Origin:https://site.example"],
+    impersonate: "chrome",
+  });
+
+  // Cached separately: one caller's referer never affects another's result.
+  const without = await info();
+  assert.equal(without.referer, null);
+  assert.deepEqual(JSON.parse(without.title), { headers: [], impersonate: null });
+
+  const bad = await post("/api/info", { url, referer: "x\r\nCookie: a=b" });
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error.code, "invalid_referer");
+  assert.equal((await post("/api/jobs", { url, quality: "best", referer: "http://127.0.0.1/" })).status, 400);
+});
+
+test("hotlink-protected media downloads only with its source page", async () => {
+  const url = "https://93.184.215.14/hotlink.m3u8";
+  const denied = await post("/api/info", { url });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error.code, "forbidden");
+
+  const a = await (await post("/api/jobs", { url, quality: "best" })).json();
+  const b = await (await post("/api/jobs", { url, quality: "best", referer: "https://site.example/page" })).json();
+  assert.equal((await waitFor(a.id, "error")).error.code, "forbidden");
+  await waitFor(b.id, "ready");
+});
+
 test("cancel kills a queued/running job", async () => {
   const j = await (await post("/api/jobs", { url: "https://www.youtube.com/watch?v=slowslowslo", quality: "mp3" })).json();
   const del = await fetch(`${base}/api/jobs/${j.id}`, { method: "DELETE" });

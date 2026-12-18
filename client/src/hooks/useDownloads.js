@@ -35,6 +35,8 @@ function reducer(state, action) {
   }
 }
 
+const itemId = (i) => `${i.quality}|${i.url} ${i.referer || ""}`;
+
 const fromJob = (job) => ({
   jobId: job.id,
   status: job.status,
@@ -137,7 +139,7 @@ export function useDownloads() {
         inFlight++;
         submitting.current.add(item.key);
         api
-          .createJob(item.url, item.quality)
+          .createJob(item.url, item.quality, item.referer)
           .then((job) => {
             if (!ref.current.some((i) => i.key === item.key)) {
               api.cancel(job.id).catch(() => {}); // removed while submitting
@@ -227,13 +229,14 @@ export function useDownloads() {
   const add = useCallback(
     (entries) => {
       const busy = new Set(
-        ref.current.filter((i) => !["error", "cancelled", "expired"].includes(i.status)).map((i) => `${i.quality}|${i.url}`),
+        ref.current.filter((i) => !["error", "cancelled", "expired"].includes(i.status)).map(itemId),
       );
       const fresh = entries
-        .filter((e) => e.url && !busy.has(`${e.quality}|${e.url}`))
+        .filter((e) => e.url && !busy.has(itemId(e)))
         .map((e) => ({
           key: randomId(),
           url: e.url,
+          referer: e.referer || null,
           quality: e.quality,
           title: e.title,
           thumbnail: e.thumbnail || null,

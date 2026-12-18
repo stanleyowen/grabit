@@ -1,17 +1,24 @@
-import { ArrowRight, ClipboardPaste, Link, LoaderCircle, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight, ChevronDown, ClipboardPaste, Link, LoaderCircle, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 const looksLikeUrl = (s) => /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(s.trim());
 
-export default function UrlForm({ onSubmit, onCancel, loading }) {
+export default function UrlForm({ onSubmit, onCancel, loading, refused }) {
   const [url, setUrl] = useState("");
+  const [referer, setReferer] = useState("");
+  const [showReferer, setShowReferer] = useState(false);
   const inputRef = useRef(null);
   const canClipboard = typeof navigator !== "undefined" && !!navigator.clipboard?.readText;
 
   const submit = (value = url) => {
     const v = value.trim();
-    if (v && !loading) onSubmit(v);
+    if (v && !loading) onSubmit(v, (showReferer && referer.trim()) || undefined);
   };
+
+  // The site refused the request: naming the page the video is on often fixes it.
+  useEffect(() => {
+    if (refused) setShowReferer(true);
+  }, [refused]);
 
   const pasteFromClipboard = async () => {
     try {
@@ -110,6 +117,45 @@ export default function UrlForm({ onSubmit, onCancel, loading }) {
             <span className="hidden sm:inline">Continue</span>
             <ArrowRight className="size-4" />
           </button>
+        )}
+      </div>
+
+      <div className="mt-2 px-2 text-sm">
+        <button
+          type="button"
+          onClick={() => setShowReferer((v) => !v)}
+          aria-expanded={showReferer}
+          aria-controls="referer-panel"
+          className="flex items-center gap-1 rounded text-muted hover:text-fg"
+        >
+          <ChevronDown className={`size-4 transition-transform ${showReferer ? "rotate-180" : ""}`} aria-hidden="true" />
+          Link only works on its own site?
+        </button>
+        {showReferer && (
+          <div id="referer-panel" className="mt-2">
+            <label htmlFor="referer" className="sr-only">
+              Page the video is on
+            </label>
+            <input
+              id="referer"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              maxLength={2048}
+              value={referer}
+              onChange={(e) => setReferer(e.target.value)}
+              aria-describedby="referer-hint"
+              placeholder="Page the video is on, e.g. https://example.com"
+              className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base outline-none placeholder:text-muted/80 focus:border-line-strong"
+            />
+            <p id="referer-hint" className="mt-1.5 text-xs text-muted">
+              Useful for direct .m3u8 or .mp4 links. Only the site's address is sent, not the full page link.
+            </p>
+          </div>
         )}
       </div>
     </form>

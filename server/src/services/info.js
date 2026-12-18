@@ -2,7 +2,7 @@ import { config } from "../config.js";
 import { fromYtDlpError } from "../lib/errors.js";
 import { Semaphore } from "../lib/semaphore.js";
 import { TtlCache } from "../lib/ttlCache.js";
-import { assertPublicHost, normalizeUrl } from "../lib/url.js";
+import { assertPublicHost, normalizeReferer, normalizeUrl } from "../lib/url.js";
 import { runYtDlp } from "../lib/ytdlp.js";
 
 const cache = new TtlCache({ max: config.info.cacheMaxEntries, ttlMs: config.info.cacheTtlMs });
@@ -11,16 +11,19 @@ const limiter = new Semaphore(config.info.concurrency, config.info.maxQueue);
 
 export const infoStats = () => ({ cached: cache.size, inflight: inflight.size, waiting: limiter.pending });
 
-export async function resolveTarget(rawUrl) {
+/** Validated target. `key` identifies it in the caches; URLs never contain a space. */
+export async function resolveTarget(rawUrl, rawReferer) {
   const target = normalizeUrl(rawUrl, { allowedHosts: config.ytdlp.allowedHosts });
+  const given = normalizeReferer(rawReferer);
+  const referer = target.kind === "unknown" ? given : null; // YouTube never needs one
   await assertPublicHost(target.host);
-  return target;
+  return { ...target, referer, key: referer ? `${target.url} ${referer}` : target.url };
 }
 
 /** Video or playlist metadata, cached and de-duplicated across concurrent callers. */
-export async function getInfo(rawUrl) {
-  const target = await resolveTarget(rawUrl);
-  const key = target.url;
+export async function getInfo(rawUrl, rawReferer) {
+  const target = await resolveTarget(rawUrl, rawReferer);
+  const { key } = target;
 
   let info = cache.get(key);
   if (!info) {
@@ -51,7 +54,7 @@ async function fetchInfo(target) {
 
   let raw;
   try {
-    const stdout = await runYtDlp(args, { timeoutMs: config.info.timeoutMs, captureStdout: true });
+    const stdout = await runYtDlp(args, { timeoutMs: config.info.timeoutMs, captureStdout: true, referer: target.referer });
     raw = JSON.parse(stdout);
   } catch (error) {
     const mapped = fromYtDlpError(error, "Couldn't read this link.");
@@ -153,6 +156,7 @@ function toVideo(info, target) {
     type: "video",
     id: String(info.id || ""),
     url: target.kind === "video" ? target.url : httpsOnly(info.webpage_url) || target.url,
+    referer: target.referer, // the client sends it back when creating the job
     title: String(info.title || "Untitled"),
     channel: info.channel || info.uploader || null,
     duration,
@@ -193,6 +197,7 @@ function toPlaylist(info, target) {
     type: "playlist",
     id: String(info.id || ""),
     url: target.url,
+    referer: target.referer,
     title: String(info.title || "Playlist"),
     channel: info.channel || info.uploader || null,
     total: num(info.playlist_count) ?? entries.length,

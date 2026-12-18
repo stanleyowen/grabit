@@ -53,7 +53,7 @@ export default function VideoResult({ info, onDownload, onSave, onOpenPlaylist, 
                 type="button"
                 disabled={!selected || inProgress}
                 onClick={() =>
-                  done ? onSave(existing.key) : onDownload({ url: info.url, title: info.title, thumbnail: info.thumbnailFallback || info.thumbnail, quality: format })
+                  done ? onSave(existing.key) : onDownload({ url: info.url, referer: info.referer, title: info.title, thumbnail: info.thumbnailFallback || info.thumbnail, quality: format })
                 }
                 className="flex items-center justify-center gap-2 rounded-xl bg-fg px-5 py-3 text-sm font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
               >
