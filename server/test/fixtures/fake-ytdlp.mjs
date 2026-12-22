@@ -86,6 +86,13 @@ if (val("-o") === "source.bin") {
   setInterval(() => console.log("PROG"), 20);
   await new Promise(() => {});
 }
+if (url.includes("endless")) {
+  // Stream of unknown length: --max-filesize never triggers, only our own cap can.
+  fs.writeFileSync(path.join(dir, "endless.mp4.part"), "x");
+  let bytes = 0;
+  setInterval(() => console.log(`PROG ${(bytes += 600_000)} NA NA 5000 NA avc1`), 20);
+  await new Promise(() => {});
+}
 const delay = url.includes("slow") ? 400 : 20;
 const out = path.join(dir, "Me at the zoo.mp4");
 const total = 1000;

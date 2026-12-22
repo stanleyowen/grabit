@@ -3,6 +3,7 @@ import express from "express";
 import { config } from "./config.js";
 import { AppError } from "./lib/errors.js";
 import { log } from "./lib/logger.js";
+import { clientKey } from "./lib/url.js";
 import { api } from "./routes/api.js";
 
 function securityHeaders(_req, res, next) {
@@ -38,12 +39,14 @@ function cors(req, res, next) {
 const isLoopback = (addr = "") => addr === "::1" || addr.startsWith("127.") || addr.startsWith("::ffff:127.");
 
 // Resolve the real client IP once per request (used for rate limits and job caps).
+// IPv6 addresses are reduced to their /64 network.
 function clientIp(req, _res, next) {
   req.clientIp = req.ip;
   if (config.clientIpHeader && isLoopback(req.socket.remoteAddress)) {
     const v = req.headers[config.clientIpHeader];
     if (typeof v === "string" && net.isIP(v.trim())) req.clientIp = v.trim();
   }
+  req.clientIp = clientKey(req.clientIp);
   next();
 }
 

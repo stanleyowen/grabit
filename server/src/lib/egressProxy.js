@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import net from "node:net";
+import { pipeline } from "node:stream";
 import { log } from "./logger.js";
 import { resolveHost } from "./resolver.js";
 import { isPrivateAddress } from "./url.js";
@@ -103,14 +104,28 @@ export async function startEgressProxy({
     const upstream = http.request(
       { host: ip, port, method: req.method, path: target.pathname + target.search, headers, timeout: connectTimeoutMs },
       (up) => {
-        res.writeHead(up.statusCode || 502, up.headers);
-        up.pipe(res);
+        // The response is untrusted: writeHead() throws on things Node's parser
+        // accepts (e.g. status 099), and an uncaught throw would stop the server.
+        try {
+          res.writeHead(up.statusCode, up.headers);
+        } catch {
+          upstream.destroy();
+          if (!res.headersSent) res.writeHead(502);
+          res.end();
+          return;
+        }
+        // Unlike pipe(), this also closes `res` when the upstream breaks off early.
+        pipeline(up, res, () => {});
       },
     );
     upstream.on("timeout", () => upstream.destroy(new Error("upstream timeout")));
     upstream.on("error", () => {
       if (!res.headersSent) res.writeHead(502);
       res.end();
+    });
+    // yt-dlp was stopped or gave up: don't keep downloading for nobody.
+    res.on("close", () => {
+      if (!res.writableFinished) upstream.destroy();
     });
     req.pipe(upstream);
   });
@@ -142,6 +157,7 @@ export async function startEgressProxy({
       client.end(`HTTP/1.1 403 ${DENY_REASON[err.kind] || "Forbidden"}\r\n\r\n`);
       return;
     }
+    if (client.destroyed) return; // went away during the DNS lookup
     stats.allowed += 1;
     const upstream = net.connect({ host: ip, port });
     upstream.setTimeout(connectTimeoutMs, () => upstream.destroy(new Error("connect timeout")));

@@ -5,7 +5,7 @@ import { RateLimiter } from "../src/lib/rateLimit.js";
 import { Semaphore } from "../src/lib/semaphore.js";
 import { TtlCache } from "../src/lib/ttlCache.js";
 import { classifyAddresses } from "../src/lib/resolver.js";
-import { isPrivateAddress, normalizeReferer, normalizeUrl } from "../src/lib/url.js";
+import { clientKey, isPrivateAddress, normalizeReferer, normalizeUrl } from "../src/lib/url.js";
 
 test("normalizeUrl canonicalises YouTube links", () => {
   const id = "jNQXAC9IVRw";
@@ -59,12 +59,23 @@ test("normalizeReferer keeps only a safe origin", () => {
 });
 
 test("isPrivateAddress", () => {
-  for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.0.1", "169.254.169.254", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "0:0:0:0:0:ffff:a9fe:a9fe", "100.64.0.1"]) {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.0.1", "169.254.169.254", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "0:0:0:0:0:ffff:a9fe:a9fe", "100.64.0.1", "::7f00:1", "::ffff:0:7f00:1", "64:ff9b:1::a00:1", "2002:c0a8:101::", "2001:0:1::1", "fec0::1"]) {
     assert.equal(isPrivateAddress(ip), true, ip);
   }
-  for (const ip of ["8.8.8.8", "142.250.72.14", "2607:f8b0:4005::200e"]) {
+  for (const ip of ["8.8.8.8", "142.250.72.14", "2607:f8b0:4005::200e", "2001:4860:4860::8888", "2606:4700::1111"]) {
     assert.equal(isPrivateAddress(ip), false, ip);
   }
+});
+
+test("clientKey groups IPv6 clients by /64", () => {
+  assert.equal(clientKey("203.0.113.9"), "203.0.113.9");
+  assert.equal(clientKey("::ffff:203.0.113.9"), "203.0.113.9");
+  assert.equal(clientKey("2606:4700:1:2:aaaa::1"), "2606:4700:1:2::/64");
+  assert.equal(clientKey("2606:4700:1:2:bbbb:1:2:3"), "2606:4700:1:2::/64");
+  assert.equal(clientKey("2606:4700::1"), "2606:4700:0:0::/64");
+  assert.equal(clientKey("fe80::1%en0"), "fe80:0:0:0::/64");
+  assert.equal(clientKey("::1"), "0:0:0:0::/64");
+  assert.equal(clientKey(undefined), undefined);
 });
 
 test("errors never leak stderr", () => {

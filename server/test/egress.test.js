@@ -151,3 +151,31 @@ test("closes cleanly with open tunnels", async () => {
   await new Promise((r) => (socket.destroyed ? r() : socket.on("close", r)));
   sink.close();
 });
+
+test("survives malformed and truncated upstream responses", async () => {
+  let raw;
+  const upstream = net.createServer((s) => {
+    s.on("error", () => {});
+    s.once("data", () => s.end(raw));
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const port = upstream.address().port;
+  const p = await startEgressProxy({ allowedPorts: [port], isBlocked: () => false, resolve: async () => ["127.0.0.1"] });
+  try {
+    raw = "HTTP/1.1 099 Nope\r\nContent-Length: 0\r\n\r\n"; // used to crash the process
+    assert.equal((await proxyGet(p, `http://evil.example:${port}/`)).status, 502);
+
+    raw = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc"; // used to hang
+    const complete = await new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: p.port, path: `http://evil.example:${port}/`, headers: { "proxy-authorization": authHeader(p.url) } }, (res) => {
+        res.on("error", () => {});
+        res.on("close", () => resolve(res.complete));
+        res.resume();
+      }).on("error", reject);
+    });
+    assert.equal(complete, false);
+  } finally {
+    await p.close();
+    upstream.close();
+  }
+});

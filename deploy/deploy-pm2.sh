@@ -49,7 +49,7 @@ if [[ ! -f "$CONF/env" ]]; then
 MAX_CONCURRENT_DOWNLOADS=3
 INFO_CONCURRENCY=6
 MIN_FREE_DISK_MB=5120
-MAX_FILESIZE=3G
+MAX_FILESIZE=5G
 # Origins allowed to call the API directly from the browser, comma-separated.
 CORS_ORIGINS=
 ENV

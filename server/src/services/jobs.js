@@ -130,6 +130,7 @@ function newTask(key, { url, referer }, quality) {
     progress: { percent: 0, phase: "queued", speed: null, eta: null },
     tickets: new Set(),
     controller: null,
+    cancelled: false,
     filePath: null,
     fileName: null,
     size: null,
@@ -188,7 +189,11 @@ function cancelTask(task) {
     if (i !== -1) pending.splice(i, 1);
     settle(task, "cancelled");
   } else if (task.status === "running") {
-    task.controller?.abort(); // run() settles once the process exits
+    // run() settles once the process exits. Until then nobody may join this
+    // task: a new request for the same video has to start a fresh one.
+    task.cancelled = true;
+    if (tasks.get(task.key) === task) tasks.delete(task.key);
+    task.controller?.abort();
   }
 }
 
@@ -241,9 +246,11 @@ async function run(task) {
   const started = Date.now();
 
   while (true) {
+    if (task.cancelled) return settle(task, "cancelled");
     task.attempts += 1;
     task.controller = new AbortController();
     let finalPath = null;
+    let tooLarge = false;
 
     try {
       await runYtDlp(downloadArgs(task, dir), {
@@ -251,13 +258,21 @@ async function run(task) {
         signal: task.controller.signal,
         referer: task.referer,
         onLine: (line) => {
-          if (line.startsWith("PROG ")) updateProgress(task, line);
-          else if (line.startsWith("FILE ")) finalPath = line.slice(5);
+          if (line.startsWith("PROG ")) {
+            updateProgress(task, line);
+            // --max-filesize only works when the size is known up front, which
+            // it isn't for HLS/DASH or responses without a Content-Length.
+            if (parseNum(line.split(" ")[1]) > config.ytdlp.maxFileBytes) {
+              tooLarge = true;
+              task.controller?.abort();
+            }
+          } else if (line.startsWith("FILE ")) finalPath = line.slice(5);
         },
       });
 
       const filePath = await locateOutput(dir, finalPath);
       const stat = await fsp.stat(filePath);
+      if (task.cancelled) return settle(task, "cancelled");
       settle(task, "ready", {
         filePath,
         fileName: path.basename(filePath),
@@ -269,11 +284,13 @@ async function run(task) {
       log.info("job ready", { task: task.id, quality: task.quality, bytes: stat.size, ms: Date.now() - started, shared: task.tickets.size });
       return;
     } catch (error) {
+      if (tooLarge && !task.cancelled) {
+        return settle(task, "error", { error: new AppError(413, "too_large", "This file is larger than the server allows.") });
+      }
       if (error.aborted) return settle(task, "cancelled");
       if (task.attempts <= config.jobs.retryLimit && isTransient(error) && !shuttingDown) {
         task.progress = { percent: 0, phase: "retrying", speed: null, eta: null };
         await new Promise((r) => setTimeout(r, 2000 * task.attempts));
-        if (task.tickets.size === 0) return settle(task, "cancelled");
         continue;
       }
       return settle(task, "error", { error: fromYtDlpError(error, "Download failed.") });
@@ -294,7 +311,7 @@ function downloadArgs(task, dir) {
     "--progress-delta", "0.5",
     "--progress-template", "download:PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(info.vcodec)s",
     "--print", "after_move:FILE %(filepath)s",
-    "--max-filesize", config.ytdlp.maxFileSize,
+    "--max-filesize", String(config.ytdlp.maxFileBytes),
     "--concurrent-fragments", String(config.ytdlp.concurrentFragments),
     "--windows-filenames",
     "-P", dir,
@@ -437,11 +454,12 @@ export async function initJobs() {
 export async function shutdownJobs() {
   shuttingDown = true;
   clearInterval(sweepTimer);
-  for (const task of tasks.values()) {
+  const owned = [...tasks.values()]; // cancelling removes running tasks from the map
+  for (const task of owned) {
     if (task.status === "queued" || task.status === "running") cancelTask(task);
   }
   // Give running processes a moment to exit, then remove everything we own.
   const deadline = Date.now() + 8_000;
   while (running > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-  await Promise.all([...tasks.values()].map((t) => fsp.rm(path.join(config.downloadsDir, t.id), { recursive: true, force: true })));
+  await Promise.all(owned.map((t) => fsp.rm(path.join(config.downloadsDir, t.id), { recursive: true, force: true })));
 }

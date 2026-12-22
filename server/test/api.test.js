@@ -22,6 +22,7 @@ Object.assign(process.env, {
   MAX_CONCURRENT_DOWNLOADS: "1",
   MAX_ACTIVE_JOBS_PER_CLIENT: "3",
   MIN_FREE_DISK_MB: "0",
+  MAX_FILESIZE: "2M",
   CORS_ORIGINS: "https://app.example.com",
   CLIENT_IP_HEADER: "cf-connecting-ip",
 });
@@ -207,6 +208,21 @@ test("cancel kills a queued/running job", async () => {
   const del = await fetch(`${base}/api/jobs/${j.id}`, { method: "DELETE" });
   assert.equal(del.status, 204);
   assert.equal((await fetch(`${base}/api/jobs/${j.id}`)).status, 404);
+});
+
+test("a request right after a cancel gets a fresh download", async () => {
+  const body = { url: "https://example.com/slow-rejoin", quality: "360p" };
+  const first = await (await post("/api/jobs", body)).json();
+  await waitFor(first.id, "running");
+  await fetch(`${base}/api/jobs/${first.id}`, { method: "DELETE" });
+  const second = await (await post("/api/jobs", body)).json(); // the old process is still exiting
+  await waitFor(second.id, "ready");
+});
+
+test("size cap stops streams of unknown length", async () => {
+  const job = await (await post("/api/jobs", { url: "https://example.com/endless", quality: "360p" })).json();
+  const s = await waitFor(job.id, "error");
+  assert.equal(s.error.code, "too_large");
 });
 
 test("per-client active job cap", async () => {
