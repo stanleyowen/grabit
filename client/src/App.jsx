@@ -136,7 +136,7 @@ export default function App() {
 
       <footer className="px-4 pb-6 text-center text-xs text-muted">
         <a
-          href="https://github.com/stanleyowen"
+          href="https://github.com/stanleyowen/grabit"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-fg"
