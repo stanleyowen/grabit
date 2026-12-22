@@ -130,6 +130,7 @@ function newTask(key, { url, referer }, quality) {
     progress: { percent: 0, phase: "queued", speed: null, eta: null },
     tickets: new Set(),
     controller: null,
+    cancelled: false,
     filePath: null,
     fileName: null,
     size: null,
@@ -188,7 +189,11 @@ function cancelTask(task) {
     if (i !== -1) pending.splice(i, 1);
     settle(task, "cancelled");
   } else if (task.status === "running") {
-    task.controller?.abort(); // run() settles once the process exits
+    // run() settles once the process exits. Until then nobody may join this
+    // task: a new request for the same video has to start a fresh one.
+    task.cancelled = true;
+    if (tasks.get(task.key) === task) tasks.delete(task.key);
+    task.controller?.abort();
   }
 }
 
@@ -241,6 +246,7 @@ async function run(task) {
   const started = Date.now();
 
   while (true) {
+    if (task.cancelled) return settle(task, "cancelled");
     task.attempts += 1;
     task.controller = new AbortController();
     let finalPath = null;
@@ -258,6 +264,7 @@ async function run(task) {
 
       const filePath = await locateOutput(dir, finalPath);
       const stat = await fsp.stat(filePath);
+      if (task.cancelled) return settle(task, "cancelled");
       settle(task, "ready", {
         filePath,
         fileName: path.basename(filePath),
@@ -273,7 +280,6 @@ async function run(task) {
       if (task.attempts <= config.jobs.retryLimit && isTransient(error) && !shuttingDown) {
         task.progress = { percent: 0, phase: "retrying", speed: null, eta: null };
         await new Promise((r) => setTimeout(r, 2000 * task.attempts));
-        if (task.tickets.size === 0) return settle(task, "cancelled");
         continue;
       }
       return settle(task, "error", { error: fromYtDlpError(error, "Download failed.") });
@@ -437,11 +443,12 @@ export async function initJobs() {
 export async function shutdownJobs() {
   shuttingDown = true;
   clearInterval(sweepTimer);
-  for (const task of tasks.values()) {
+  const owned = [...tasks.values()]; // cancelling removes running tasks from the map
+  for (const task of owned) {
     if (task.status === "queued" || task.status === "running") cancelTask(task);
   }
   // Give running processes a moment to exit, then remove everything we own.
   const deadline = Date.now() + 8_000;
   while (running > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-  await Promise.all([...tasks.values()].map((t) => fsp.rm(path.join(config.downloadsDir, t.id), { recursive: true, force: true })));
+  await Promise.all(owned.map((t) => fsp.rm(path.join(config.downloadsDir, t.id), { recursive: true, force: true })));
 }

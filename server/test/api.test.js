@@ -209,6 +209,15 @@ test("cancel kills a queued/running job", async () => {
   assert.equal((await fetch(`${base}/api/jobs/${j.id}`)).status, 404);
 });
 
+test("a request right after a cancel gets a fresh download", async () => {
+  const body = { url: "https://example.com/slow-rejoin", quality: "360p" };
+  const first = await (await post("/api/jobs", body)).json();
+  await waitFor(first.id, "running");
+  await fetch(`${base}/api/jobs/${first.id}`, { method: "DELETE" });
+  const second = await (await post("/api/jobs", body)).json(); // the old process is still exiting
+  await waitFor(second.id, "ready");
+});
+
 test("per-client active job cap", async () => {
   const ids = ["slowAAAAAAA", "slowBBBBBBB", "slowCCCCCCC", "slowDDDDDDD"];
   const results = [];
