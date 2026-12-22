@@ -189,7 +189,7 @@ The API is configured through environment variables. Every option is documented 
 | `MAX_CONCURRENT_DOWNLOADS` | CPU cores (2–8) | yt-dlp downloads running in parallel |
 | `MAX_ACTIVE_JOBS_PER_CLIENT` | `6` | Queued or running downloads allowed per user |
 | `FILE_TTL_MS` | `1200000` | How long finished files are kept and shared |
-| `MIN_FREE_DISK_MB` / `MAX_FILESIZE` | `2048` / `4G` | Disk safety limits |
+| `MIN_FREE_DISK_MB` / `MAX_FILESIZE` | `2048` / `5G` | Disk safety limits |
 | `ALLOWED_HOSTS` | any | Restrict to sites by suffix, e.g. `youtube.com,vimeo.com` |
 | `ENABLE_PREVIEWS` | `true` | Make a preview image from a small piece of the video when a link has no thumbnail |
 | `ENABLE_GENERIC_EXTRACTOR` | `true` | Direct media links and embedded players; only active with the egress proxy |

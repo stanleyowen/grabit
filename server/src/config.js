@@ -76,7 +76,7 @@ export const config = Object.freeze({
     // Direct media links and pages with embedded players. Only takes effect
     // while the egress proxy is enabled.
     generic: bool("ENABLE_GENERIC_EXTRACTOR", true),
-    maxFileBytes: bytes("MAX_FILESIZE", "4G"),
+    maxFileBytes: bytes("MAX_FILESIZE", "5G"),
     concurrentFragments: int("YTDLP_CONCURRENT_FRAGMENTS", 4, { min: 1, max: 16 }),
   },
 
