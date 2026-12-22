@@ -47,6 +47,22 @@ function mappedIPv4(ip) {
   return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 }
 
+/**
+ * Key for per-client limits. IPv6 users usually control a whole /64, so
+ * counting single addresses would let one client take unlimited quota.
+ */
+export function clientKey(ip) {
+  if (net.isIP(ip) !== 6) return ip;
+  const v4 = mappedIPv4(ip);
+  if (v4) return v4;
+  // The URL parser gives the canonical form: hex groups, at most one "::".
+  const [head, tail] = new URL(`http://[${ip.split("%")[0]}]`).hostname.slice(1, -1).split("::");
+  const groups = head ? head.split(":") : [];
+  const rest = tail ? tail.split(":") : [];
+  while (groups.length + rest.length < 8) groups.push("0");
+  return `${[...groups, ...rest].slice(0, 4).join(":")}::/64`;
+}
+
 export function isPrivateAddress(ip) {
   const family = net.isIP(ip);
   if (family === 4) return blocked4.check(ip, "ipv4");

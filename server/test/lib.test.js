@@ -5,7 +5,7 @@ import { RateLimiter } from "../src/lib/rateLimit.js";
 import { Semaphore } from "../src/lib/semaphore.js";
 import { TtlCache } from "../src/lib/ttlCache.js";
 import { classifyAddresses } from "../src/lib/resolver.js";
-import { isPrivateAddress, normalizeReferer, normalizeUrl } from "../src/lib/url.js";
+import { clientKey, isPrivateAddress, normalizeReferer, normalizeUrl } from "../src/lib/url.js";
 
 test("normalizeUrl canonicalises YouTube links", () => {
   const id = "jNQXAC9IVRw";
@@ -65,6 +65,17 @@ test("isPrivateAddress", () => {
   for (const ip of ["8.8.8.8", "142.250.72.14", "2607:f8b0:4005::200e", "2001:4860:4860::8888", "2606:4700::1111"]) {
     assert.equal(isPrivateAddress(ip), false, ip);
   }
+});
+
+test("clientKey groups IPv6 clients by /64", () => {
+  assert.equal(clientKey("203.0.113.9"), "203.0.113.9");
+  assert.equal(clientKey("::ffff:203.0.113.9"), "203.0.113.9");
+  assert.equal(clientKey("2606:4700:1:2:aaaa::1"), "2606:4700:1:2::/64");
+  assert.equal(clientKey("2606:4700:1:2:bbbb:1:2:3"), "2606:4700:1:2::/64");
+  assert.equal(clientKey("2606:4700::1"), "2606:4700:0:0::/64");
+  assert.equal(clientKey("fe80::1%en0"), "fe80:0:0:0::/64");
+  assert.equal(clientKey("::1"), "0:0:0:0::/64");
+  assert.equal(clientKey(undefined), undefined);
 });
 
 test("errors never leak stderr", () => {
