@@ -2,6 +2,7 @@ import { AudioLines, ListVideo, MonitorPlay } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import Alert from "./components/Alert";
 import DownloadsDock from "./components/DownloadsDock";
+import GitHubIcon from "./components/GitHubIcon";
 import Header from "./components/Header";
 import PlaylistResult from "./components/PlaylistResult";
 import ResultSkeleton from "./components/ResultSkeleton";
@@ -134,7 +135,15 @@ export default function App() {
       </main>
 
       <footer className="px-4 pb-6 text-center text-xs text-muted">
-        For personal use only. Respect creators and copyright.
+        <a
+          href="https://github.com/stanleyowen"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-fg"
+        >
+          <GitHubIcon className="size-4" />
+          GitHub
+        </a>
       </footer>
 
       <DownloadsDock downloads={downloads} />
