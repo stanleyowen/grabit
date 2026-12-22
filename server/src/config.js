@@ -30,6 +30,14 @@ function bool(name, fallback) {
   throw new Error(`Invalid ${name}=${env[name]} (expected true/false)`);
 }
 
+// Same syntax as yt-dlp's --max-filesize: "500M", "4G", "4GiB" (powers of 1024).
+function bytes(name, fallback) {
+  const raw = env[name] || fallback;
+  const m = /^(\d+(?:\.\d+)?)([kmgt]?)(?:i?b)?$/i.exec(raw.trim());
+  if (!m) throw new Error(`Invalid ${name}=${raw} (expected a size such as 500M or 4G)`);
+  return Math.round(Number(m[1]) * 1024 ** " kmgt".indexOf(m[2].toLowerCase() || " "));
+}
+
 function trustProxy(raw) {
   if (raw === undefined || raw === "") return "loopback";
   if (raw === "false") return false;
@@ -68,7 +76,7 @@ export const config = Object.freeze({
     // Direct media links and pages with embedded players. Only takes effect
     // while the egress proxy is enabled.
     generic: bool("ENABLE_GENERIC_EXTRACTOR", true),
-    maxFileSize: env.MAX_FILESIZE || "4G",
+    maxFileBytes: bytes("MAX_FILESIZE", "4G"),
     concurrentFragments: int("YTDLP_CONCURRENT_FRAGMENTS", 4, { min: 1, max: 16 }),
   },
 

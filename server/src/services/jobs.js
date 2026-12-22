@@ -250,6 +250,7 @@ async function run(task) {
     task.attempts += 1;
     task.controller = new AbortController();
     let finalPath = null;
+    let tooLarge = false;
 
     try {
       await runYtDlp(downloadArgs(task, dir), {
@@ -257,8 +258,15 @@ async function run(task) {
         signal: task.controller.signal,
         referer: task.referer,
         onLine: (line) => {
-          if (line.startsWith("PROG ")) updateProgress(task, line);
-          else if (line.startsWith("FILE ")) finalPath = line.slice(5);
+          if (line.startsWith("PROG ")) {
+            updateProgress(task, line);
+            // --max-filesize only works when the size is known up front, which
+            // it isn't for HLS/DASH or responses without a Content-Length.
+            if (parseNum(line.split(" ")[1]) > config.ytdlp.maxFileBytes) {
+              tooLarge = true;
+              task.controller?.abort();
+            }
+          } else if (line.startsWith("FILE ")) finalPath = line.slice(5);
         },
       });
 
@@ -276,6 +284,9 @@ async function run(task) {
       log.info("job ready", { task: task.id, quality: task.quality, bytes: stat.size, ms: Date.now() - started, shared: task.tickets.size });
       return;
     } catch (error) {
+      if (tooLarge && !task.cancelled) {
+        return settle(task, "error", { error: new AppError(413, "too_large", "This file is larger than the server allows.") });
+      }
       if (error.aborted) return settle(task, "cancelled");
       if (task.attempts <= config.jobs.retryLimit && isTransient(error) && !shuttingDown) {
         task.progress = { percent: 0, phase: "retrying", speed: null, eta: null };
@@ -300,7 +311,7 @@ function downloadArgs(task, dir) {
     "--progress-delta", "0.5",
     "--progress-template", "download:PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(info.vcodec)s",
     "--print", "after_move:FILE %(filepath)s",
-    "--max-filesize", config.ytdlp.maxFileSize,
+    "--max-filesize", String(config.ytdlp.maxFileBytes),
     "--concurrent-fragments", String(config.ytdlp.concurrentFragments),
     "--windows-filenames",
     "-P", dir,
