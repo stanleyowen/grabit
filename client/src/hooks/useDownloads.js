@@ -5,7 +5,7 @@ import { randomId } from "../lib/format";
 const STORAGE_KEY = "downloads:v2";
 const AUTOSAVE_KEY = "autoSave";
 const MAX_ITEMS = 500;
-const MAX_IN_FLIGHT = 2; // per tab, unless the admin limits allow more
+const MAX_IN_FLIGHT = 2; // per tab, unless the server allows more
 const BATCH = 50;
 
 export const ACTIVE = new Set(["queued", "running"]);

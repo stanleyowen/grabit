@@ -1,17 +1,17 @@
 import { AudioLines, ListVideo, MonitorPlay } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import AdminDialog from "./components/AdminDialog";
 import Alert from "./components/Alert";
 import DownloadsDock from "./components/DownloadsDock";
 import GitHubIcon from "./components/GitHubIcon";
 import Header from "./components/Header";
 import PlaylistResult from "./components/PlaylistResult";
 import ResultSkeleton from "./components/ResultSkeleton";
+import TokenForm from "./components/TokenForm";
 import UrlForm from "./components/UrlForm";
 import VideoResult from "./components/VideoResult";
-import { useAdminLimits } from "./hooks/useAdminLimits";
 import { useDownloads } from "./hooks/useDownloads";
 import { useTheme } from "./hooks/useTheme";
+import { useTokenLimits } from "./hooks/useTokenLimits";
 import { api } from "./lib/api";
 
 const FEATURES = [
@@ -22,8 +22,8 @@ const FEATURES = [
 
 export default function App() {
   const [theme, setTheme] = useTheme();
-  const adminLimits = useAdminLimits();
-  const downloads = useDownloads({ maxInFlight: adminLimits?.maxActiveJobs });
+  const tokenLimits = useTokenLimits();
+  const downloads = useDownloads({ maxInFlight: tokenLimits?.maxActiveJobs });
   const { setThumbnail } = downloads;
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -90,6 +90,7 @@ export default function App() {
           )}
 
           <UrlForm onSubmit={lookup} onCancel={cancelLookup} loading={loading} refused={error?.code === "forbidden"} />
+          <TokenForm active={Boolean(tokenLimits)} />
 
           <div className="mt-4 space-y-3 empty:hidden">
             {error && (
@@ -137,7 +138,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="flex items-center justify-center gap-2 px-4 pb-6 text-xs text-muted">
+      <footer className="px-4 pb-6 text-center text-xs text-muted">
         <a
           href="https://github.com/stanleyowen/grabit"
           target="_blank"
@@ -147,7 +148,6 @@ export default function App() {
           <GitHubIcon className="size-4" />
           GitHub
         </a>
-        <AdminDialog limits={adminLimits} />
       </footer>
 
       <DownloadsDock downloads={downloads} />

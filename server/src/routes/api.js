@@ -35,9 +35,9 @@ api.get("/health", (_req, res) => {
   res.json({ ok: true, jobs: jobStats(), info: infoStats() });
 });
 
-// Lets the web app check a key and show what it unlocks.
-api.get("/admin", limiters.info.middleware(), (req, res) => {
-  if (!req.admin) throw new AppError(401, "invalid_admin_key", "That admin key isn't valid.");
+// Lets the web app check a token key and learn its limits.
+api.get("/token", limiters.info.middleware(), (req, res) => {
+  if (!req.admin) throw new AppError(401, "invalid_token", "That token isn't valid.");
   res.json({ limits: req.limits });
 });
 

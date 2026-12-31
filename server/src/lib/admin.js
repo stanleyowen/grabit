@@ -7,6 +7,9 @@ import { RateLimiter } from "./rateLimit.js";
 /*
  * Optional admin key: raises a few per-user limits for the operator.
  *
+ * Visitors only ever see it called a "token key": the web app and the API
+ * responses don't say what it does.
+ *
  * The server only stores the key's SHA-256 (ADMIN_KEY_SHA256). A fast hash is
  * enough because scripts/admin-key.js generates 256 random bits, which can't be
  * brute-forced; never put the hash of a human-chosen password there.
@@ -37,13 +40,13 @@ export function identify(req, _res, next) {
   const client = req.clientIp ?? req.ip;
   // Checked before comparing, so a blocked client can't keep guessing.
   const blocked = adminFailures.retryAfter(client);
-  if (blocked) return next(new AppError(429, "rate_limited", "Too many wrong admin keys. Try again later.", { retryAfter: blocked }));
+  if (blocked) return next(new AppError(429, "rate_limited", "Too many wrong tokens. Try again later.", { retryAfter: blocked }));
 
   const key = /^Bearer ([\w-]{1,128})$/i.exec(header)?.[1];
   if (!key || !isAdminKey(key)) {
     adminFailures.take(client);
     log.warn("admin key rejected"); // never log the key itself
-    return next(new AppError(401, "invalid_admin_key", "That admin key isn't valid."));
+    return next(new AppError(401, "invalid_token", "That token isn't valid."));
   }
 
   req.admin = true;
