@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-// The admin key, kept in this browser only. The server decides what it unlocks.
-const STORAGE_KEY = "adminKey";
+// Optional token key, kept in this browser only. The server decides what it does.
+const STORAGE_KEY = "tokenKey";
 const listeners = new Set();
 
 function read() {
@@ -16,16 +16,16 @@ let key = read();
 
 const emit = () => listeners.forEach((l) => l());
 
-// Signing out in one tab signs out the others.
+// Removing it in one tab removes it in the others.
 window.addEventListener("storage", (e) => {
   if (e.key !== STORAGE_KEY && e.key !== null) return;
   key = read();
   emit();
 });
 
-export const getAdminKey = () => key;
+export const getToken = () => key;
 
-export function setAdminKey(value) {
+export function setToken(value) {
   key = value || null;
   try {
     if (key) localStorage.setItem(STORAGE_KEY, key);
@@ -34,8 +34,8 @@ export function setAdminKey(value) {
   emit();
 }
 
-export const useAdminKey = () =>
+export const useToken = () =>
   useSyncExternalStore((l) => {
     listeners.add(l);
     return () => listeners.delete(l);
-  }, getAdminKey);
+  }, getToken);

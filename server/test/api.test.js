@@ -272,10 +272,10 @@ const asClient = (ip, { key, body, path = "/api/jobs" } = {}) =>
   });
 
 test("admin key unlocks its own limits; no key means public limits", async () => {
-  const ok = await asClient("203.0.113.20", { key: ADMIN_KEY, path: "/api/admin" });
+  const ok = await asClient("203.0.113.20", { key: ADMIN_KEY, path: "/api/token" });
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { limits: { maxFileBytes: 900 * 1024 ** 2, playlistLimit: 300, maxActiveJobs: 4 } });
-  assert.equal((await asClient("203.0.113.20", { path: "/api/admin" })).status, 401);
+  assert.equal((await asClient("203.0.113.20", { path: "/api/token" })).status, 401);
 });
 
 test("admin job cap is higher, shared across addresses and separate from the public one", async () => {
@@ -303,13 +303,16 @@ test("wrong admin keys are refused, then blocked, without affecting others", asy
   for (let i = 0; i < 5; i++) {
     const res = await guess("203.0.113.60", `wrong-${i}`);
     assert.equal(res.status, 401);
-    assert.equal((await res.json()).error.code, "invalid_admin_key");
+    const { error } = await res.json();
+    assert.equal(error.code, "invalid_token");
+    assert.equal(error.message, "This token key is invalid.");
+    assert.doesNotMatch(JSON.stringify(error), /admin/i, "don't reveal what the token is for");
   }
   const blocked = await guess("203.0.113.60", ADMIN_KEY);
   assert.equal(blocked.status, 429, "even a correct guess is refused while blocked");
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
   assert.equal((await asClient("203.0.113.60", { path: "/api/health" })).status, 200, "normal use still works");
-  assert.equal((await asClient("203.0.113.61", { key: ADMIN_KEY, path: "/api/admin" })).status, 200);
+  assert.equal((await asClient("203.0.113.61", { key: ADMIN_KEY, path: "/api/token" })).status, 200);
 });
 
 test("browsers may send the admin key from allow-listed origins only", async () => {

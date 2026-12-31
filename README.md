@@ -191,7 +191,7 @@ The API is configured through environment variables. Every option is documented 
 | `MAX_ACTIVE_JOBS_PER_CLIENT` | `6` | Queued or running downloads allowed per user |
 | `FILE_TTL_MS` | `1200000` | How long finished files are kept and shared |
 | `MIN_FREE_DISK_MB` / `MAX_FILESIZE` | `2048` / `5G` | Disk safety limits |
-| `ADMIN_KEY_SHA256` | — | Hash of an optional admin key with its own, higher limits (`ADMIN_MAX_FILESIZE`, `ADMIN_MAX_ACTIVE_JOBS`, `ADMIN_PLAYLIST_LIMIT`, `ADMIN_RL_JOBS_PER_MIN`). Create it with `node scripts/admin-key.js .env` in `server/`, restart, then enter the key under **Admin** in the page footer |
+| `ADMIN_KEY_SHA256` | — | Hash of an optional admin key with its own, higher limits (`ADMIN_MAX_FILESIZE`, `ADMIN_MAX_ACTIVE_JOBS`, `ADMIN_PLAYLIST_LIMIT`, `ADMIN_RL_JOBS_PER_MIN`). Create it with `node scripts/admin-key.js .env` in `server/`, restart, then enter it under **Have a token key?** below the link box |
 | `ALLOWED_HOSTS` | any | Restrict to sites by suffix, e.g. `youtube.com,vimeo.com` |
 | `ENABLE_PREVIEWS` | `true` | Make a preview image from a small piece of the video when a link has no thumbnail |
 | `ENABLE_GENERIC_EXTRACTOR` | `true` | Direct media links and embedded players; only active with the egress proxy |

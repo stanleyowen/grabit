@@ -1,4 +1,4 @@
-import { getAdminKey, setAdminKey } from "./admin";
+import { getToken, setToken } from "./token";
 
 const API_BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/$/, "");
 const DOWNLOAD_BASE = (import.meta.env.VITE_DOWNLOAD_BASE || API_BASE).replace(/\/$/, "");
@@ -25,7 +25,7 @@ const FALLBACK = {
   504: "The server took too long to respond.",
 };
 
-async function request(path, { method = "GET", body, timeout = 15_000, signal, adminKey } = {}) {
+async function request(path, { method = "GET", body, timeout = 15_000, signal, token } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new DOMException("Timed out", "TimeoutError")), timeout);
   const forward = () => ctrl.abort(signal.reason);
@@ -36,7 +36,7 @@ async function request(path, { method = "GET", body, timeout = 15_000, signal, a
       method,
       headers: {
         ...(body && { "Content-Type": "application/json" }),
-        ...(adminKey && { Authorization: `Bearer ${adminKey}` }),
+        ...(token && { Authorization: `Bearer ${token}` }),
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: ctrl.signal,
@@ -53,8 +53,8 @@ async function request(path, { method = "GET", body, timeout = 15_000, signal, a
       data = await res.json().catch(() => null);
     }
     if (!res.ok) {
-      // The saved key was replaced or turned off: go back to the normal limits.
-      if (data?.error?.code === "invalid_admin_key" && adminKey === getAdminKey()) setAdminKey(null);
+      // The saved token was replaced or turned off: go back to the normal limits.
+      if (data?.error?.code === "invalid_token" && token === getToken()) setToken(null);
       throw new ApiError(data?.error?.message || FALLBACK[res.status] || "Something went wrong.", {
         status: res.status,
         code: data?.error?.code,
@@ -75,14 +75,14 @@ async function request(path, { method = "GET", body, timeout = 15_000, signal, a
   }
 }
 
-// Only these requests depend on the limits, so only they carry the admin key.
-const withKey = (path, options) => request(path, { ...options, adminKey: getAdminKey() });
+// Only these requests depend on the limits, so only they carry the token.
+const withToken = (path, options) => request(path, { ...options, token: getToken() });
 
 export const api = {
-  admin: (adminKey, signal) => request("/admin", { adminKey, signal }),
-  info: (url, referer, signal) => withKey("/info", { method: "POST", body: { url, referer }, timeout: 90_000, signal }),
-  preview: (url, referer, signal) => withKey("/preview", { method: "POST", body: { url, referer }, timeout: 60_000, signal }),
-  createJob: (url, quality, referer) => withKey("/jobs", { method: "POST", body: { url, quality, referer } }),
+  token: (token, signal) => request("/token", { token, signal }),
+  info: (url, referer, signal) => withToken("/info", { method: "POST", body: { url, referer }, timeout: 90_000, signal }),
+  preview: (url, referer, signal) => withToken("/preview", { method: "POST", body: { url, referer }, timeout: 60_000, signal }),
+  createJob: (url, quality, referer) => withToken("/jobs", { method: "POST", body: { url, quality, referer } }),
   statuses: (ids) => request(`/jobs?ids=${ids.map(encodeURIComponent).join(",")}`),
   cancel: (id) => request(`/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   fileUrl: (id) => `${DOWNLOAD_BASE}/jobs/${encodeURIComponent(id)}/file`,
