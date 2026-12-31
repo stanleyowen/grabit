@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { config } from "../config.js";
+import { ADMIN_CLIENT, adminFailures } from "../lib/admin.js";
 import { AppError } from "../lib/errors.js";
 import { RateLimiter } from "../lib/rateLimit.js";
 import { getInfo, infoStats } from "../services/info.js";
@@ -12,7 +13,13 @@ export const limiters = {
   create: new RateLimiter(config.rateLimits.create),
   status: new RateLimiter(config.rateLimits.status),
   file: new RateLimiter(config.rateLimits.file),
+  adminCreate: new RateLimiter(config.rateLimits.adminCreate),
+  adminFailures,
 };
+
+const publicCreate = limiters.create.middleware();
+const adminCreate = limiters.adminCreate.middleware();
+const createLimit = (req, res, next) => (req.admin ? adminCreate : publicCreate)(req, res, next);
 
 const MAX_BATCH = 50;
 const notFound = () => new AppError(404, "not_found", "This download has expired or doesn't exist.");
@@ -28,22 +35,29 @@ api.get("/health", (_req, res) => {
   res.json({ ok: true, jobs: jobStats(), info: infoStats() });
 });
 
+// Lets the web app check a key and show what it unlocks.
+api.get("/admin", limiters.info.middleware(), (req, res) => {
+  if (!req.admin) throw new AppError(401, "invalid_admin_key", "That admin key isn't valid.");
+  res.json({ limits: req.limits });
+});
+
 api.post("/info", limiters.info.middleware(), async (req, res) => {
-  res.json(await getInfo(req.body?.url, req.body?.referer));
+  res.json(await getInfo(req.body?.url, req.body?.referer, req.limits));
 });
 
 // Slower than /info (it downloads a piece of the video), so clients ask for it
 // separately, and only when info.preview is set.
 api.post("/preview", limiters.preview.middleware(), async (req, res) => {
-  res.json({ image: await getPreview(req.body?.url, req.body?.referer) });
+  res.json({ image: await getPreview(req.body?.url, req.body?.referer, req.limits) });
 });
 
-api.post("/jobs", limiters.create.middleware(), async (req, res) => {
+api.post("/jobs", createLimit, async (req, res) => {
   const job = await createJob({
     url: req.body?.url,
     referer: req.body?.referer,
     quality: req.body?.quality,
-    client: req.clientIp ?? req.ip,
+    client: req.admin ? ADMIN_CLIENT : (req.clientIp ?? req.ip),
+    limits: req.limits,
   });
   res.status(201).json(job);
 });

@@ -27,6 +27,14 @@ export class RateLimiter {
     return { ok: true };
   }
 
+  /** Seconds until `key` may act again, or 0. Doesn't use up a token. */
+  retryAfter(key) {
+    const b = this.buckets.get(key);
+    if (!b) return 0;
+    const tokens = b.tokens + (Date.now() - b.at) * this.refillPerMs;
+    return tokens >= 1 ? 0 : Math.ceil((1 - tokens) / this.refillPerMs / 1000);
+  }
+
   sweep() {
     const now = Date.now();
     for (const [key, b] of this.buckets) {

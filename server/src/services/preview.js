@@ -35,7 +35,7 @@ const limiter = new Semaphore(config.previews.concurrency, config.previews.maxQu
 const noPreview = () => new AppError(404, "no_preview", "No preview is available for this link.");
 
 /** JPEG data URL for a link whose info has `preview` set. Failures are cached too. */
-export async function getPreview(rawUrl, rawReferer) {
+export async function getPreview(rawUrl, rawReferer, limits) {
   const target = await resolveTarget(rawUrl, rawReferer);
   const { key } = target;
 
@@ -43,7 +43,7 @@ export async function getPreview(rawUrl, rawReferer) {
   if (image === undefined) {
     let pending = inflight.get(key);
     if (!pending) {
-      pending = createPreview(target)
+      pending = createPreview(target, limits)
         .then((result) => {
           cache.set(key, result);
           return result;
@@ -57,8 +57,8 @@ export async function getPreview(rawUrl, rawReferer) {
   return image;
 }
 
-async function createPreview(target) {
-  const info = await getInfo(target.url, target.referer); // normally cached by the lookup before
+async function createPreview(target, limits) {
+  const info = await getInfo(target.url, target.referer, limits); // normally cached by the lookup before
   if (!info.preview) return null;
 
   return limiter.run(async () => {

@@ -1,5 +1,6 @@
 import { AudioLines, ListVideo, MonitorPlay } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
+import AdminDialog from "./components/AdminDialog";
 import Alert from "./components/Alert";
 import DownloadsDock from "./components/DownloadsDock";
 import GitHubIcon from "./components/GitHubIcon";
@@ -8,6 +9,7 @@ import PlaylistResult from "./components/PlaylistResult";
 import ResultSkeleton from "./components/ResultSkeleton";
 import UrlForm from "./components/UrlForm";
 import VideoResult from "./components/VideoResult";
+import { useAdminLimits } from "./hooks/useAdminLimits";
 import { useDownloads } from "./hooks/useDownloads";
 import { useTheme } from "./hooks/useTheme";
 import { api } from "./lib/api";
@@ -20,7 +22,8 @@ const FEATURES = [
 
 export default function App() {
   const [theme, setTheme] = useTheme();
-  const downloads = useDownloads();
+  const adminLimits = useAdminLimits();
+  const downloads = useDownloads({ maxInFlight: adminLimits?.maxActiveJobs });
   const { setThumbnail } = downloads;
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -134,7 +137,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="px-4 pb-6 text-center text-xs text-muted">
+      <footer className="flex items-center justify-center gap-2 px-4 pb-6 text-xs text-muted">
         <a
           href="https://github.com/stanleyowen/grabit"
           target="_blank"
@@ -144,6 +147,7 @@ export default function App() {
           <GitHubIcon className="size-4" />
           GitHub
         </a>
+        <AdminDialog limits={adminLimits} />
       </footer>
 
       <DownloadsDock downloads={downloads} />
