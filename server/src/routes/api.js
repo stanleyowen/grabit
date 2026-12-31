@@ -37,7 +37,7 @@ api.get("/health", (_req, res) => {
 
 // Lets the web app check a token key and learn its limits.
 api.get("/token", limiters.info.middleware(), (req, res) => {
-  if (!req.admin) throw new AppError(401, "invalid_token", "That token isn't valid.");
+  if (!req.admin) throw new AppError(401, "invalid_token", "This token key is invalid.");
   res.json({ limits: req.limits });
 });
 

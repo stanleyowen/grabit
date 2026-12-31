@@ -40,13 +40,13 @@ export function identify(req, _res, next) {
   const client = req.clientIp ?? req.ip;
   // Checked before comparing, so a blocked client can't keep guessing.
   const blocked = adminFailures.retryAfter(client);
-  if (blocked) return next(new AppError(429, "rate_limited", "Too many wrong tokens. Try again later.", { retryAfter: blocked }));
+  if (blocked) return next(new AppError(429, "rate_limited", "Too many invalid token keys. Try again later.", { retryAfter: blocked }));
 
   const key = /^Bearer ([\w-]{1,128})$/i.exec(header)?.[1];
   if (!key || !isAdminKey(key)) {
     adminFailures.take(client);
     log.warn("admin key rejected"); // never log the key itself
-    return next(new AppError(401, "invalid_token", "That token isn't valid."));
+    return next(new AppError(401, "invalid_token", "This token key is invalid."));
   }
 
   req.admin = true;

@@ -305,6 +305,7 @@ test("wrong admin keys are refused, then blocked, without affecting others", asy
     assert.equal(res.status, 401);
     const { error } = await res.json();
     assert.equal(error.code, "invalid_token");
+    assert.equal(error.message, "This token key is invalid.");
     assert.doesNotMatch(JSON.stringify(error), /admin/i, "don't reveal what the token is for");
   }
   const blocked = await guess("203.0.113.60", ADMIN_KEY);
