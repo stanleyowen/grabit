@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,6 +27,12 @@ Object.assign(process.env, {
   CORS_ORIGINS: "https://app.example.com",
   CLIENT_IP_HEADER: "cf-connecting-ip",
 });
+
+const ADMIN_KEY = "grabit_test-key";
+process.env.ADMIN_KEY_SHA256 = createHash("sha256").update(ADMIN_KEY).digest("hex");
+process.env.ADMIN_MAX_ACTIVE_JOBS = "4";
+process.env.ADMIN_MAX_FILESIZE = "900M";
+process.env.ADMIN_PLAYLIST_LIMIT = "300";
 
 const { createApp } = await import("../src/app.js");
 const { initJobs, shutdownJobs } = await import("../src/services/jobs.js");
@@ -255,4 +262,59 @@ test("CORS only for allow-listed origins", async () => {
   assert.equal(ok.headers.get("access-control-allow-origin"), "https://app.example.com");
   const bad = await fetch(base + "/api/health", { headers: { Origin: "https://evil.example" } });
   assert.equal(bad.headers.get("access-control-allow-origin"), null);
+});
+
+const asClient = (ip, { key, body, path = "/api/jobs" } = {}) =>
+  fetch(base + path, {
+    method: body ? "POST" : "GET",
+    headers: { "CF-Connecting-IP": ip, ...(body && { "Content-Type": "application/json" }), ...(key && { Authorization: `Bearer ${key}` }) },
+    body: body && JSON.stringify(body),
+  });
+
+test("admin key unlocks its own limits; no key means public limits", async () => {
+  const ok = await asClient("203.0.113.20", { key: ADMIN_KEY, path: "/api/admin" });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { limits: { maxFileBytes: 900 * 1024 ** 2, playlistLimit: 300, maxActiveJobs: 4 } });
+  assert.equal((await asClient("203.0.113.20", { path: "/api/admin" })).status, 401);
+});
+
+test("admin job cap is higher, shared across addresses and separate from the public one", async () => {
+  const job = (n) => ({ url: `https://www.youtube.com/watch?v=slowadmin${String(n).padStart(2, "0")}`, quality: "720p" });
+  const made = [];
+  for (let i = 0; i < 4; i++) made.push(await asClient(`203.0.113.${30 + i}`, { key: ADMIN_KEY, body: job(i) }));
+  assert.deepEqual(made.map((r) => r.status), [201, 201, 201, 201]);
+  assert.equal((await asClient("203.0.113.40", { key: ADMIN_KEY, body: job(5) })).status, 429);
+  const visitor = await asClient("203.0.113.30", { body: job(6) });
+  assert.equal(visitor.status, 201, "the admin's downloads don't use up a visitor's allowance");
+  for (const r of [...made, visitor]) await fetch(`${base}/api/jobs/${(await r.json()).id}`, { method: "DELETE" });
+});
+
+test("size caps stay separate even for the same video", async () => {
+  const body = { url: "https://example.com/endless-admin", quality: "360p" };
+  const admin = await (await asClient("203.0.113.50", { key: ADMIN_KEY, body })).json();
+  const visitor = await (await asClient("203.0.113.51", { body })).json();
+  // Runs after the admin's download (one at a time here), under the 2M public cap.
+  await fetch(`${base}/api/jobs/${admin.id}`, { method: "DELETE" });
+  assert.equal((await waitFor(visitor.id, "error")).error.code, "too_large");
+});
+
+test("wrong admin keys are refused, then blocked, without affecting others", async () => {
+  const guess = (ip, key) => asClient(ip, { key, body: { url: VIDEO, quality: "360p" } });
+  for (let i = 0; i < 5; i++) {
+    const res = await guess("203.0.113.60", `wrong-${i}`);
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "invalid_admin_key");
+  }
+  const blocked = await guess("203.0.113.60", ADMIN_KEY);
+  assert.equal(blocked.status, 429, "even a correct guess is refused while blocked");
+  assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+  assert.equal((await asClient("203.0.113.60", { path: "/api/health" })).status, 200, "normal use still works");
+  assert.equal((await asClient("203.0.113.61", { key: ADMIN_KEY, path: "/api/admin" })).status, 200);
+});
+
+test("browsers may send the admin key from allow-listed origins only", async () => {
+  const preflight = (origin) =>
+    fetch(base + "/api/jobs", { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization" } });
+  assert.match((await preflight("https://app.example.com")).headers.get("access-control-allow-headers"), /Authorization/);
+  assert.equal((await preflight("https://evil.example")).headers.get("access-control-allow-headers"), null);
 });

@@ -38,6 +38,15 @@ function bytes(name, fallback) {
   return Math.round(Number(m[1]) * 1024 ** " kmgt".indexOf(m[2].toLowerCase() || " "));
 }
 
+// Hex SHA-256 of the admin key, or null when the feature is off.
+function sha256(name) {
+  const raw = (env[name] || "").trim();
+  if (raw === "") return null;
+  // Don't echo the value: someone may have pasted the key itself.
+  if (!/^[0-9a-f]{64}$/i.test(raw)) throw new Error(`Invalid ${name} (expected 64 hex characters, see scripts/admin-key.js)`);
+  return Buffer.from(raw, "hex");
+}
+
 function trustProxy(raw) {
   if (raw === undefined || raw === "") return "loopback";
   if (raw === "false") return false;
@@ -76,7 +85,6 @@ export const config = Object.freeze({
     // Direct media links and pages with embedded players. Only takes effect
     // while the egress proxy is enabled.
     generic: bool("ENABLE_GENERIC_EXTRACTOR", true),
-    maxFileBytes: bytes("MAX_FILESIZE", "5G"),
     concurrentFragments: int("YTDLP_CONCURRENT_FRAGMENTS", 4, { min: 1, max: 16 }),
   },
 
@@ -96,7 +104,6 @@ export const config = Object.freeze({
     timeoutMs: int("INFO_TIMEOUT_MS", 60_000, { min: 5_000 }),
     cacheTtlMs: int("INFO_CACHE_TTL_MS", 15 * MINUTE, { min: 0 }),
     cacheMaxEntries: int("INFO_CACHE_MAX", 1000, { min: 0 }),
-    playlistLimit: int("PLAYLIST_LIMIT", 200, { min: 1, max: 5000 }),
   },
 
   // Frame grabs for media without a thumbnail (see services/preview.js).
@@ -110,7 +117,6 @@ export const config = Object.freeze({
   jobs: {
     concurrency: int("MAX_CONCURRENT_DOWNLOADS", Math.max(2, Math.min(cpus, 8)), { min: 1, max: 64 }),
     maxQueue: int("MAX_DOWNLOAD_QUEUE_SIZE", 500, { min: 0 }),
-    maxActivePerClient: int("MAX_ACTIVE_JOBS_PER_CLIENT", 6, { min: 1 }),
     retryLimit: int("DOWNLOAD_RETRY_LIMIT", 1, { min: 0, max: 5 }),
     timeoutMs: int("DOWNLOAD_TIMEOUT_MS", 45 * MINUTE, { min: MINUTE }),
     fileTtlMs: int("FILE_TTL_MS", 20 * MINUTE, { min: MINUTE }),
@@ -118,7 +124,26 @@ export const config = Object.freeze({
     minFreeDiskBytes: int("MIN_FREE_DISK_MB", 2048, { min: 0 }) * 1024 * 1024,
   },
 
+  // Limits that depend on who's asking (see lib/admin.js). The queue, the
+  // number of parallel downloads and the disk guard apply to everyone.
+  limits: {
+    public: {
+      maxFileBytes: bytes("MAX_FILESIZE", "5G"),
+      playlistLimit: int("PLAYLIST_LIMIT", 200, { min: 1, max: 5000 }),
+      maxActiveJobs: int("MAX_ACTIVE_JOBS_PER_CLIENT", 6, { min: 1 }),
+    },
+    admin: {
+      maxFileBytes: bytes("ADMIN_MAX_FILESIZE", "5G"),
+      playlistLimit: int("ADMIN_PLAYLIST_LIMIT", 200, { min: 1, max: 5000 }),
+      maxActiveJobs: int("ADMIN_MAX_ACTIVE_JOBS", 6, { min: 1 }),
+    },
+  },
+
+  admin: { keyHash: sha256("ADMIN_KEY_SHA256") },
+
   rateLimits: {
+    adminCreate: { capacity: int("ADMIN_RL_JOBS_PER_MIN", 60, { min: 1 }), windowMs: MINUTE },
+    adminFailure: { capacity: 5, windowMs: 15 * MINUTE },
     info: { capacity: int("RL_INFO_PER_MIN", 30, { min: 1 }), windowMs: MINUTE },
     preview: { capacity: int("RL_PREVIEW_PER_MIN", 15, { min: 1 }), windowMs: MINUTE },
     create: { capacity: int("RL_JOBS_PER_MIN", 60, { min: 1 }), windowMs: MINUTE },

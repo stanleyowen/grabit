@@ -5,7 +5,7 @@ import { randomId } from "../lib/format";
 const STORAGE_KEY = "downloads:v2";
 const AUTOSAVE_KEY = "autoSave";
 const MAX_ITEMS = 500;
-const MAX_IN_FLIGHT = 3; // per tab; server allows a few more so multiple tabs still work
+const MAX_IN_FLIGHT = 2; // per tab, unless the admin limits allow more
 const BATCH = 50;
 
 export const ACTIVE = new Set(["queued", "running"]);
@@ -71,7 +71,9 @@ function triggerBrowserDownload(jobId, fileName) {
  *   when the tab is hidden.
  * - Honours Retry-After from the server.
  */
-export function useDownloads() {
+export function useDownloads({ maxInFlight = MAX_IN_FLIGHT } = {}) {
+  const maxInFlightRef = useRef(maxInFlight);
+  maxInFlightRef.current = maxInFlight;
   const [items, setItems] = useState(load);
   // Source of truth lives in a ref so the async engine never reads stale state.
   const ref = useRef(items);
@@ -136,7 +138,7 @@ export function useDownloads() {
     function submit(now) {
       let inFlight = ref.current.filter((i) => ACTIVE.has(i.status)).length + submitting.current.size;
       for (const item of ref.current) {
-        if (inFlight >= MAX_IN_FLIGHT || now < backoffUntil) break;
+        if (inFlight >= maxInFlightRef.current || now < backoffUntil) break;
         if (item.status !== "pending" || submitting.current.has(item.key) || (item.retryAt || 0) > now) continue;
         inFlight++;
         submitting.current.add(item.key);

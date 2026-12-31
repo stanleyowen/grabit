@@ -1,0 +1,7 @@
+# Build settings (base directory, command, publish directory) are set in the Netlify UI.
+
+# Production calls the API directly, so the server sees each visitor's own IP
+# address. Through the /api proxy it sees Netlify's, and per-IP limits don't work.
+# Deploy previews keep the proxy: their origins aren't in the API's CORS_ORIGINS.
+[context.production.environment]
+VITE_API_BASE = "https://yt-dl.stanleyowen.com/api"

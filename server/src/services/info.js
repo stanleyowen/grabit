@@ -21,16 +21,17 @@ export async function resolveTarget(rawUrl, rawReferer) {
 }
 
 /** Video or playlist metadata, cached and de-duplicated across concurrent callers. */
-export async function getInfo(rawUrl, rawReferer) {
+export async function getInfo(rawUrl, rawReferer, { playlistLimit }) {
   const target = await resolveTarget(rawUrl, rawReferer);
-  const { key } = target;
+  // Playlists are cut off at the caller's limit, so each limit is cached separately.
+  const key = target.kind === "video" ? target.key : `${playlistLimit} ${target.key}`;
 
   let info = cache.get(key);
   if (!info) {
     let pending = inflight.get(key);
     if (!pending) {
       pending = limiter
-        .run(() => fetchInfo(target))
+        .run(() => fetchInfo(target, playlistLimit))
         .then((result) => {
           cache.set(key, result);
           return result;
@@ -46,11 +47,11 @@ export async function getInfo(rawUrl, rawReferer) {
   return info;
 }
 
-async function fetchInfo(target) {
+async function fetchInfo(target, playlistLimit) {
   const args =
     target.kind === "video"
       ? ["-J", "--no-playlist", "--", target.url]
-      : ["-J", "--flat-playlist", "--playlist-items", `1:${config.info.playlistLimit}`, "--", target.url];
+      : ["-J", "--flat-playlist", "--playlist-items", `1:${playlistLimit}`, "--", target.url];
 
   let raw;
   try {
@@ -64,7 +65,7 @@ async function fetchInfo(target) {
     throw mapped;
   }
 
-  return raw._type === "playlist" ? toPlaylist(raw, target) : toVideo(raw, target);
+  return raw._type === "playlist" ? toPlaylist(raw, target, playlistLimit) : toVideo(raw, target);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +184,7 @@ function toVideo(info, target) {
 
 const UNAVAILABLE = /^\[(private|deleted|unavailable) video\]$/i;
 
-function toPlaylist(info, target) {
+function toPlaylist(info, target, playlistLimit) {
   const entries = (info.entries || [])
     .filter(Boolean)
     .map((e, index) => {
@@ -213,7 +214,7 @@ function toPlaylist(info, target) {
     title: String(info.title || "Playlist"),
     channel: info.channel || info.uploader || null,
     total: num(info.playlist_count) ?? entries.length,
-    truncated: entries.length >= config.info.playlistLimit,
+    truncated: entries.length >= playlistLimit,
     entries,
   };
 }

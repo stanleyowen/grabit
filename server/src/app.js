@@ -1,6 +1,7 @@
 import net from "node:net";
 import express from "express";
 import { config } from "./config.js";
+import { identify } from "./lib/admin.js";
 import { AppError } from "./lib/errors.js";
 import { log } from "./lib/logger.js";
 import { clientKey } from "./lib/url.js";
@@ -26,7 +27,7 @@ function cors(req, res, next) {
     res.set({
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "GET, POST, DELETE",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
       "Access-Control-Expose-Headers": "Retry-After, Content-Disposition",
       "Access-Control-Max-Age": "600",
     });
@@ -66,7 +67,7 @@ export function createApp() {
     res.set("Cache-Control", "no-store");
     next();
   });
-  app.use("/api", api);
+  app.use("/api", identify, api);
 
   app.use((_req, _res, next) => next(new AppError(404, "not_found", "Not found.")));
 

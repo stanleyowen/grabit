@@ -129,6 +129,7 @@ The API never downloads the same thing twice at the same time. Each `(video, qua
 - **No custom headers or flags.** Some direct links only load from their own site's player. For those, the user can name the source page; the server keeps only its origin, builds `Referer` and `Origin` from it, and turns on yt-dlp's Chrome impersonation. Arbitrary headers, cookies and yt-dlp options are never accepted.
 - **Nothing leaks.** yt-dlp output and server paths are mapped to friendly messages, and child processes get a minimal environment.
 - **Abuse limits.** Per-IP token-bucket rate limits, a cap on active downloads per user, an 8 KB request body limit, a strict CORS allow-list, CSP and HSTS.
+- **Admin key.** Optional higher limits for the operator. The key is 256 random bits; the server stores only its SHA-256, compares in constant time, and blocks an address for a few minutes after repeated wrong keys. It is sent in a header, never in a URL or cookie. The free-disk guard, the queue and the number of parallel downloads still apply.
 - **Resource safety.** Hard timeouts with process-group kills (ffmpeg included), a free-disk-space guard, a maximum file size, TTL cleanup, and removal of orphaned files on boot.
 - **Supply chain.** Minimal dependencies (the server depends only on `express`). yt-dlp and Deno are verified against their SHA-256 checksums and updated daily.
 
@@ -190,6 +191,7 @@ The API is configured through environment variables. Every option is documented 
 | `MAX_ACTIVE_JOBS_PER_CLIENT` | `6` | Queued or running downloads allowed per user |
 | `FILE_TTL_MS` | `1200000` | How long finished files are kept and shared |
 | `MIN_FREE_DISK_MB` / `MAX_FILESIZE` | `2048` / `5G` | Disk safety limits |
+| `ADMIN_KEY_SHA256` | — | Hash of an optional admin key with its own, higher limits (`ADMIN_MAX_FILESIZE`, `ADMIN_MAX_ACTIVE_JOBS`, `ADMIN_PLAYLIST_LIMIT`, `ADMIN_RL_JOBS_PER_MIN`). Create it with `node scripts/admin-key.js .env` in `server/`, restart, then enter the key under **Admin** in the page footer |
 | `ALLOWED_HOSTS` | any | Restrict to sites by suffix, e.g. `youtube.com,vimeo.com` |
 | `ENABLE_PREVIEWS` | `true` | Make a preview image from a small piece of the video when a link has no thumbnail |
 | `ENABLE_GENERIC_EXTRACTOR` | `true` | Direct media links and embedded players; only active with the egress proxy |

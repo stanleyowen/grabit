@@ -14,7 +14,8 @@ import { resolveTarget } from "./info.js";
  * Task   = one actual yt-dlp download for a (url, referer, quality). Shared by
  *          everyone who asks for the same thing while it's queued, running,
  *          or cached on disk — 50 people downloading the same video costs one
- *          download.
+ *          download. Downloads with different size caps (admin or not) are
+ *          kept apart, so nobody gets a file above their own limit.
  * Ticket = one client's handle on a task (the id the client polls). Tickets
  *          are unguessable UUIDs and act as the capability to read the file.
  *          Cancelling a ticket only kills the task if nobody else needs it.
@@ -54,7 +55,7 @@ export function jobStats() {
 // ---------------------------------------------------------------------------
 // Public API
 
-export async function createJob({ url: rawUrl, referer: rawReferer, quality: rawQuality, client }) {
+export async function createJob({ url: rawUrl, referer: rawReferer, quality: rawQuality, client, limits }) {
   if (shuttingDown) throw new AppError(503, "shutting_down", "The server is restarting. Try again shortly.", { retryAfter: 15 });
 
   const quality = normalizeQuality(rawQuality);
@@ -64,11 +65,11 @@ export async function createJob({ url: rawUrl, referer: rawReferer, quality: raw
   }
 
   const active = activeByClient.get(client);
-  if (active && active.size >= config.jobs.maxActivePerClient) {
-    throw new AppError(429, "too_many_jobs", `You can have ${config.jobs.maxActivePerClient} downloads in progress at once.`, { retryAfter: 5 });
+  if (active && active.size >= limits.maxActiveJobs) {
+    throw new AppError(429, "too_many_jobs", `You can have ${limits.maxActiveJobs} downloads in progress at once.`, { retryAfter: 5 });
   }
 
-  const key = `${quality}|${target.key}`;
+  const key = `${limits.maxFileBytes}|${quality}|${target.key}`;
   let task = tasks.get(key);
   const reusable = task && (task.status === "queued" || task.status === "running" || task.status === "ready");
 
@@ -76,7 +77,7 @@ export async function createJob({ url: rawUrl, referer: rawReferer, quality: raw
     if (pending.length >= config.jobs.maxQueue) {
       throw new AppError(503, "busy", "The download queue is full. Try again in a few minutes.", { retryAfter: 60 });
     }
-    task = newTask(key, target, quality);
+    task = newTask(key, target, quality, limits.maxFileBytes);
     tasks.set(key, task);
     pending.push(task);
   } else if (task.status === "ready") {
@@ -119,13 +120,14 @@ export function getFile(id) {
 // ---------------------------------------------------------------------------
 // Internals
 
-function newTask(key, { url, referer }, quality) {
+function newTask(key, { url, referer }, quality, maxFileBytes) {
   return {
     id: randomUUID(),
     key,
     url,
     referer,
     quality,
+    maxFileBytes,
     status: "queued",
     progress: { percent: 0, phase: "queued", speed: null, eta: null },
     tickets: new Set(),
@@ -262,7 +264,7 @@ async function run(task) {
             updateProgress(task, line);
             // --max-filesize only works when the size is known up front, which
             // it isn't for HLS/DASH or responses without a Content-Length.
-            if (parseNum(line.split(" ")[1]) > config.ytdlp.maxFileBytes) {
+            if (parseNum(line.split(" ")[1]) > task.maxFileBytes) {
               tooLarge = true;
               task.controller?.abort();
             }
@@ -311,7 +313,7 @@ function downloadArgs(task, dir) {
     "--progress-delta", "0.5",
     "--progress-template", "download:PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(info.vcodec)s",
     "--print", "after_move:FILE %(filepath)s",
-    "--max-filesize", String(config.ytdlp.maxFileBytes),
+    "--max-filesize", String(task.maxFileBytes),
     "--concurrent-fragments", String(config.ytdlp.concurrentFragments),
     "--windows-filenames",
     "-P", dir,
